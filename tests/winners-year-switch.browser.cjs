@@ -35,14 +35,18 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    count:document.querySelectorAll('#winner-track .winner-card').length,
    pressed:document.querySelector('[data-winner-year="2025"]').getAttribute('aria-pressed'),
    bannerText:document.querySelector('#deadline-banner').textContent.replace(/\s+/g,' ').trim(),
+   bannerHasDecorativeIcon:Boolean(document.querySelector('#deadline-banner .deadline-banner-icon')),
    bannerRadius:getComputedStyle(document.querySelector('#deadline-banner')).borderRadius,
+   bannerShadow:getComputedStyle(document.querySelector('#deadline-banner')).boxShadow,
    bannerLayout:getComputedStyle(document.querySelector('#deadline-banner')).display
   }));
   assert.equal(initial.year,2025);
   assert.equal(initial.count,18);
   assert.equal(initial.pressed,'true');
   assert.equal(initial.bannerText,'Голосование за номинации завершено. Голоса доступны только для просмотра.');
-  assert.equal(initial.bannerRadius,'15px');
+  assert.equal(initial.bannerHasDecorativeIcon,false);
+  assert.equal(initial.bannerRadius,'12px');
+  assert.equal(initial.bannerShadow,'none');
   assert.equal(initial.bannerLayout,'flex');
 
   await page.click('[data-winner-year="2024"]');
@@ -93,6 +97,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(layout.bannerOverflows,false);
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: rounded read-only notice, accessible year buttons, all eight 2024 winners, and return to 2025.');
+  console.log('PASS: understated read-only notice, accessible year buttons, all eight 2024 winners, and return to 2025.');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});
