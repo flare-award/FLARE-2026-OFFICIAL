@@ -60,7 +60,23 @@ function adminChartWrapText(ctx,text,maxWidth,maxLines=2){
  }
  return lines.length?lines:[''];
 }
-function adminChartRenderCanvas(canvas,chart,raysImage){
+function adminChartLogoBounds(image,alphaThreshold=6,padding=18){
+ const width=Math.floor(image?.naturalWidth||0),height=Math.floor(image?.naturalHeight||0);
+ if(!width||!height||typeof document==='undefined')return null;
+ const sample=document.createElement('canvas');sample.width=width;sample.height=height;
+ const sampleContext=sample.getContext('2d',{willReadFrequently:true});if(!sampleContext)return null;
+ let pixels;
+ try{sampleContext.drawImage(image,0,0);pixels=sampleContext.getImageData(0,0,width,height).data;}catch{return null;}
+ let left=width,top=height,right=-1,bottom=-1;
+ for(let y=0;y<height;y++){
+  const rowOffset=y*width*4;
+  for(let x=0;x<width;x++)if(pixels[rowOffset+x*4+3]>=alphaThreshold){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+ }
+ if(right<left||bottom<top)return null;
+ left=Math.max(0,left-padding);top=Math.max(0,top-padding);right=Math.min(width-1,right+padding);bottom=Math.min(height-1,bottom+padding);
+ return {x:left,y:top,width:right-left+1,height:bottom-top+1};
+}
+function adminChartRenderCanvas(canvas,chart,raysImage,logoImage,logoBounds){
  const ctx=canvas?.getContext?.('2d');if(!ctx)return false;
  const width=canvas.width,height=canvas.height;if(!width||!height)return false;
  const scale=Math.min(width/1200,height/900),nomination=chart.nomination,rows=chart.rankings,accent=nomination.category==='доп.'?'#D650DD':'#F25467';
@@ -70,17 +86,18 @@ function adminChartRenderCanvas(canvas,chart,raysImage){
  const shade=ctx.createLinearGradient(0,0,1050,900);shade.addColorStop(0,'rgba(6,6,9,.62)');shade.addColorStop(.58,'rgba(7,7,9,.78)');shade.addColorStop(1,'rgba(7,7,9,.94)');ctx.fillStyle=shade;ctx.fillRect(0,0,1200,900);
  const glow=ctx.createRadialGradient(1110,760,20,1110,760,420);glow.addColorStop(0,nomination.category==='доп.'?'rgba(214,80,221,.075)':'rgba(242,84,103,.07)');glow.addColorStop(1,'rgba(8,8,10,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,1200,900);
  adminChartRoundRect(ctx,35,35,1130,830,20);ctx.strokeStyle='rgba(255,255,255,.17)';ctx.lineWidth=1.2;ctx.stroke();
- const topLine=ctx.createLinearGradient(68,0,1132,0);topLine.addColorStop(0,accent);topLine.addColorStop(.48,'rgba(255,255,255,.24)');topLine.addColorStop(1,'rgba(255,255,255,.02)');ctx.fillStyle=topLine;ctx.fillRect(68,54,1064,2);
- ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.font='800 30px "Sora",sans-serif';
- const logoGradient=ctx.createLinearGradient(0,62,0,98);logoGradient.addColorStop(0,'#FFE62F');logoGradient.addColorStop(.52,'#FFB600');logoGradient.addColorStop(1,'#FF7400');ctx.fillStyle=logoGradient;ctx.fillText('FLARE 2026',80,94);
- ctx.textAlign='center';ctx.fillStyle=accent;ctx.font='700 16px "Roundo Cyrillic",sans-serif';ctx.fillText(nomination.category==='доп.'?'ДОПОЛНИТЕЛЬНАЯ НОМИНАЦИЯ':'ОСНОВНАЯ НОМИНАЦИЯ',600,143);
- ctx.fillStyle='#fbf7f1';ctx.font='700 46px "Roundo Cyrillic",sans-serif';
- const titleLines=adminChartWrapText(ctx,nomination.title,1020,2),titleLineHeight=52,titleFirstBaseline=190;
+ if(logoImage?.complete&&logoImage.naturalWidth&&logoBounds?.width){
+  const logoWidth=220,logoHeight=logoWidth*logoBounds.height/logoBounds.width;
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(logoImage,logoBounds.x,logoBounds.y,logoBounds.width,logoBounds.height,80,42,logoWidth,logoHeight);ctx.restore();
+ }
+ ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=accent;ctx.font='700 18px "Roundo Cyrillic",sans-serif';ctx.fillText(nomination.category==='доп.'?'ДОПОЛНИТЕЛЬНАЯ НОМИНАЦИЯ':'ОСНОВНАЯ НОМИНАЦИЯ',600,136);
+ ctx.fillStyle='#fbf7f1';ctx.font='700 50px "Roundo Cyrillic",sans-serif';
+ const titleLines=adminChartWrapText(ctx,nomination.title,1020,2),titleLineHeight=56,titleFirstBaseline=184;
  titleLines.forEach((line,index)=>ctx.fillText(line,600,titleFirstBaseline+index*titleLineHeight));
- const dividerY=titleFirstBaseline+(titleLines.length-1)*titleLineHeight+36;
+ const dividerY=titleFirstBaseline+(titleLines.length-1)*titleLineHeight+34;
  ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,dividerY);ctx.lineTo(1120,dividerY);ctx.stroke();
  const columnY=dividerY+28,plotTop=columnY+28,plotBottom=820;
- ctx.font='500 14px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(234,227,216,.56)';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText('КАНДИДАТ',122,columnY);ctx.fillText('ДОЛЯ ГОЛОСОВ',510,columnY);ctx.textAlign='right';ctx.fillText('ГОЛОСА',1055,columnY);
+ ctx.font='500 14px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(234,227,216,.56)';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText('КАНДИДАТ',122,columnY);ctx.fillText('ДОЛЯ ГОЛОСОВ',510,columnY);ctx.textAlign='center';ctx.fillText('ГОЛОСА',1055,columnY);
  const rowGap=rows.length>=5?14:rows.length===4?18:22,available=Math.max(0,plotBottom-plotTop-rowGap*Math.max(0,rows.length-1)),rowHeight=rows.length?Math.min(96,available/rows.length):0,groupHeight=rowHeight*rows.length+rowGap*Math.max(0,rows.length-1),firstRowY=plotTop+Math.max(0,(plotBottom-plotTop-groupHeight)/2);
  const rankX=96,nameX=122,nameWidth=365,barX=510,barWidth=445,countX=1055;
  rows.forEach((row,index)=>{
@@ -94,7 +111,7 @@ function adminChartRenderCanvas(canvas,chart,raysImage){
   const barHeight=Math.max(6,Math.min(14,rowHeight*.18)),barY=center-barHeight/2;
   adminChartRoundRect(ctx,barX,barY,barWidth,barHeight,barHeight/2);ctx.fillStyle='rgba(255,255,255,.10)';ctx.fill();
   if(row.count>0&&chart.totalVotes>0){const fillWidth=Math.max(5,barWidth*row.count/chart.totalVotes),gradient=ctx.createLinearGradient(barX,0,barX+Math.max(fillWidth,1),0);gradient.addColorStop(0,accent);gradient.addColorStop(1,nomination.category==='доп.'?'rgba(214,80,221,.72)':'rgba(242,84,103,.72)');adminChartRoundRect(ctx,barX,barY,Math.min(barWidth,fillWidth),barHeight,barHeight/2);ctx.fillStyle=gradient;ctx.fill();}
-  ctx.textAlign='right';ctx.font=`600 ${Math.max(16,Math.min(22,rowHeight*.26))}px "Roundo Cyrillic",sans-serif`;ctx.fillStyle=row.rank===1?accent:'#eee6dc';ctx.fillText(String(row.count),countX,center);
+  ctx.textAlign='center';ctx.font=`600 ${Math.max(16,Math.min(22,rowHeight*.26))}px "Roundo Cyrillic",sans-serif`;ctx.fillStyle=row.rank===1?accent:'#eee6dc';ctx.fillText(String(row.count),countX,center);
   if(index<rows.length-1){ctx.strokeStyle='rgba(255,255,255,.075)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,y+rowHeight+rowGap/2);ctx.lineTo(1120,y+rowHeight+rowGap/2);ctx.stroke();}
  });
  return true;
@@ -102,13 +119,17 @@ function adminChartRenderCanvas(canvas,chart,raysImage){
 function mountAdminCharts(host,initial){
  if(!host)return;
  let summary=initial,model=adminResultModel(summary,nominations),revision=0,updated=new Date();
- const raysImage=new Image();let resolveAssetsReady;
+ const raysImage=new Image(),logoImage=new Image();let resolveAssetsReady,logoBounds=null;
  const assetsReady=new Promise(resolve=>{resolveAssetsReady=resolve;});
  const fontsReady=document.fonts?.ready?Promise.resolve(document.fonts.ready).catch(()=>{}):Promise.resolve();
- let rayLoaded=false;
- raysImage.onload=()=>{rayLoaded=true;resolveAssetsReady();};
- raysImage.onerror=()=>resolveAssetsReady();
+ let rayLoaded=false,raysReady=false,logoReady=false,assetsLoaded=false;
+ const settleAssets=()=>{if(raysReady&&logoReady){assetsLoaded=true;resolveAssetsReady();}};
+ raysImage.onload=()=>{rayLoaded=true;raysReady=true;settleAssets();};
+ raysImage.onerror=()=>{raysReady=true;settleAssets();};
+ logoImage.onload=()=>{logoBounds=adminChartLogoBounds(logoImage);logoReady=true;settleAssets();};
+ logoImage.onerror=()=>{logoReady=true;settleAssets();};
  raysImage.src=new URL('assets/brand/flare-rays.png',document.baseURI).href;
+ logoImage.src=new URL('assets/brand/flare-logo-header.png',document.baseURI).href;
  const chartsHost=host,find=selector=>chartsHost.querySelector(selector);
  function chartData(){
   return model.nominations.filter(nomination=>nomination.category!=='архив').map(nomination=>{
@@ -130,9 +151,9 @@ function mountAdminCharts(host,initial){
  }
  function renderCanvas(canvas){
   const id=canvas.closest('[data-admin-chart-card]')?.dataset.adminChartCard,chart=chartData().find(entry=>entry.nomination.id===id);
-  if(!chart)return;
+  if(!chart||!assetsLoaded)return;
   canvas.width=1200;canvas.height=900;
-  adminChartRenderCanvas(canvas,chart,raysImage);canvas.dataset.chartRendered='true';
+  adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null,logoImage,logoBounds);canvas.dataset.chartRendered='true';
  }
  function render(){
   const charts=chartData(),refreshLabel=`Обновить диаграммы${updated?` · ${updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`:''}`;
@@ -154,7 +175,7 @@ function mountAdminCharts(host,initial){
   button.disabled=true;const original=button.innerHTML;button.textContent='Готовлю PNG…';
   Promise.all([assetsReady,fontsReady]).then(()=>{
    const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1200;
-   if(!adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null))throw Error('Не удалось создать изображение диаграммы.');
+   if(!adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null,logoImage,logoBounds))throw Error('Не удалось создать изображение диаграммы.');
    return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Браузер не смог подготовить PNG.')),'image/png'));
   }).then(blob=>{
    const url=URL.createObjectURL(blob),link=document.createElement('a'),safeId=(id.toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'')||'nomination').replace(/^flare-/,'');
