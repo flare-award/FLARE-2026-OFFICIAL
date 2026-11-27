@@ -60,23 +60,7 @@ function adminChartWrapText(ctx,text,maxWidth,maxLines=2){
  }
  return lines.length?lines:[''];
 }
-function adminChartLogoBounds(image,alphaThreshold=6,padding=18){
- const width=Math.floor(image?.naturalWidth||0),height=Math.floor(image?.naturalHeight||0);
- if(!width||!height||typeof document==='undefined')return null;
- const sample=document.createElement('canvas');sample.width=width;sample.height=height;
- const sampleContext=sample.getContext('2d',{willReadFrequently:true});if(!sampleContext)return null;
- let pixels;
- try{sampleContext.drawImage(image,0,0);pixels=sampleContext.getImageData(0,0,width,height).data;}catch{return null;}
- let left=width,top=height,right=-1,bottom=-1;
- for(let y=0;y<height;y++){
-  const rowOffset=y*width*4;
-  for(let x=0;x<width;x++)if(pixels[rowOffset+x*4+3]>=alphaThreshold){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
- }
- if(right<left||bottom<top)return null;
- left=Math.max(0,left-padding);top=Math.max(0,top-padding);right=Math.min(width-1,right+padding);bottom=Math.min(height-1,bottom+padding);
- return {x:left,y:top,width:right-left+1,height:bottom-top+1};
-}
-function adminChartRenderCanvas(canvas,chart,raysImage,logoImage,logoBounds){
+function adminChartRenderCanvas(canvas,chart,raysImage){
  const ctx=canvas?.getContext?.('2d');if(!ctx)return false;
  const width=canvas.width,height=canvas.height;if(!width||!height)return false;
  const scale=Math.min(width/1200,height/900),nomination=chart.nomination,rows=chart.rankings,accent=nomination.category==='доп.'?'#D650DD':'#F25467';
@@ -86,13 +70,9 @@ function adminChartRenderCanvas(canvas,chart,raysImage,logoImage,logoBounds){
  const shade=ctx.createLinearGradient(0,0,1050,900);shade.addColorStop(0,'rgba(6,6,9,.62)');shade.addColorStop(.58,'rgba(7,7,9,.78)');shade.addColorStop(1,'rgba(7,7,9,.94)');ctx.fillStyle=shade;ctx.fillRect(0,0,1200,900);
  const glow=ctx.createRadialGradient(1110,760,20,1110,760,420);glow.addColorStop(0,nomination.category==='доп.'?'rgba(214,80,221,.075)':'rgba(242,84,103,.07)');glow.addColorStop(1,'rgba(8,8,10,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,1200,900);
  adminChartRoundRect(ctx,35,35,1130,830,20);ctx.strokeStyle='rgba(255,255,255,.17)';ctx.lineWidth=1.2;ctx.stroke();
- if(logoImage?.complete&&logoImage.naturalWidth&&logoBounds?.width){
-  const logoWidth=220,logoHeight=logoWidth*logoBounds.height/logoBounds.width;
-  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(logoImage,logoBounds.x,logoBounds.y,logoBounds.width,logoBounds.height,80,42,logoWidth,logoHeight);ctx.restore();
- }
- ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=accent;ctx.font='700 18px "Roundo Cyrillic",sans-serif';ctx.fillText(nomination.category==='доп.'?'ДОПОЛНИТЕЛЬНАЯ НОМИНАЦИЯ':'ОСНОВНАЯ НОМИНАЦИЯ',600,136);
+ ctx.textBaseline='alphabetic';ctx.textAlign='center';ctx.fillStyle=accent;ctx.font='700 18px "Roundo Cyrillic",sans-serif';ctx.fillText(nomination.category==='доп.'?'ДОПОЛНИТЕЛЬНАЯ НОМИНАЦИЯ':'ОСНОВНАЯ НОМИНАЦИЯ',600,79);
  ctx.fillStyle='#fbf7f1';ctx.font='700 50px "Roundo Cyrillic",sans-serif';
- const titleLines=adminChartWrapText(ctx,nomination.title,1020,2),titleLineHeight=56,titleFirstBaseline=184;
+ const titleLines=adminChartWrapText(ctx,nomination.title,1020,2),titleLineHeight=56,titleFirstBaseline=129;
  titleLines.forEach((line,index)=>ctx.fillText(line,600,titleFirstBaseline+index*titleLineHeight));
  const dividerY=titleFirstBaseline+(titleLines.length-1)*titleLineHeight+34;
  ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,dividerY);ctx.lineTo(1120,dividerY);ctx.stroke();
@@ -119,17 +99,13 @@ function adminChartRenderCanvas(canvas,chart,raysImage,logoImage,logoBounds){
 function mountAdminCharts(host,initial){
  if(!host)return;
  let summary=initial,model=adminResultModel(summary,nominations),revision=0,updated=new Date();
- const raysImage=new Image(),logoImage=new Image();let resolveAssetsReady,logoBounds=null;
+ const raysImage=new Image();let resolveAssetsReady;
  const assetsReady=new Promise(resolve=>{resolveAssetsReady=resolve;});
  const fontsReady=document.fonts?.ready?Promise.resolve(document.fonts.ready).catch(()=>{}):Promise.resolve();
- let rayLoaded=false,raysReady=false,logoReady=false,assetsLoaded=false;
- const settleAssets=()=>{if(raysReady&&logoReady){assetsLoaded=true;resolveAssetsReady();}};
- raysImage.onload=()=>{rayLoaded=true;raysReady=true;settleAssets();};
- raysImage.onerror=()=>{raysReady=true;settleAssets();};
- logoImage.onload=()=>{logoBounds=adminChartLogoBounds(logoImage);logoReady=true;settleAssets();};
- logoImage.onerror=()=>{logoReady=true;settleAssets();};
+ let rayLoaded=false;
+ raysImage.onload=()=>{rayLoaded=true;resolveAssetsReady();};
+ raysImage.onerror=()=>resolveAssetsReady();
  raysImage.src=new URL('assets/brand/flare-rays.png',document.baseURI).href;
- logoImage.src=new URL('assets/brand/flare-logo-header.png',document.baseURI).href;
  const chartsHost=host,find=selector=>chartsHost.querySelector(selector);
  function chartData(){
   return model.nominations.filter(nomination=>nomination.category!=='архив').map(nomination=>{
@@ -151,9 +127,9 @@ function mountAdminCharts(host,initial){
  }
  function renderCanvas(canvas){
   const id=canvas.closest('[data-admin-chart-card]')?.dataset.adminChartCard,chart=chartData().find(entry=>entry.nomination.id===id);
-  if(!chart||!assetsLoaded)return;
+  if(!chart)return;
   canvas.width=1200;canvas.height=900;
-  adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null,logoImage,logoBounds);canvas.dataset.chartRendered='true';
+  adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null);canvas.dataset.chartRendered='true';
  }
  function render(){
   const charts=chartData(),refreshLabel=`Обновить диаграммы${updated?` · ${updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`:''}`;
@@ -175,7 +151,7 @@ function mountAdminCharts(host,initial){
   button.disabled=true;const original=button.innerHTML;button.textContent='Готовлю PNG…';
   Promise.all([assetsReady,fontsReady]).then(()=>{
    const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=1200;
-   if(!adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null,logoImage,logoBounds))throw Error('Не удалось создать изображение диаграммы.');
+   if(!adminChartRenderCanvas(canvas,chart,rayLoaded?raysImage:null))throw Error('Не удалось создать изображение диаграммы.');
    return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Браузер не смог подготовить PNG.')),'image/png'));
   }).then(blob=>{
    const url=URL.createObjectURL(blob),link=document.createElement('a'),safeId=(id.toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'')||'nomination').replace(/^flare-/,'');
