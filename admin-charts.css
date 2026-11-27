@@ -10,13 +10,13 @@
 #admin-panel-charts .admin-charts-error{padding:14px 16px;border:1px solid #e1907040;border-radius:9px;background:#e1907008;color:#e9b6a0;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
 #admin-panel-charts .admin-chart-list{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:22px;min-width:0}
 #admin-panel-charts .admin-chart-card{min-width:0;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:13px;background:#111110;overflow:hidden}
-#admin-panel-charts .admin-chart-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px}
-#admin-panel-charts .admin-chart-card-title{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
-#admin-panel-charts .admin-chart-card-title h4{margin:0;color:#f1ece4;font-size:18px;font-weight:600;line-height:1.45;letter-spacing:0;overflow-wrap:anywhere}
+#admin-panel-charts .admin-chart-card-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px;padding:18px 20px}
+#admin-panel-charts .admin-chart-card-title{grid-column:2;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;text-align:center}
+#admin-panel-charts .admin-chart-card-title h4{margin:0;color:#f1ece4;font-family:var(--logo);font-size:19px;font-weight:700;line-height:1.45;letter-spacing:0;text-align:center;overflow-wrap:anywhere}
 #admin-panel-charts .admin-chart-category{display:inline-flex;align-items:center;min-height:23px;padding:3px 8px;border:1px solid currentColor;border-radius:5px;font-size:11px;font-weight:600;line-height:1.3;letter-spacing:.035em}
 #admin-panel-charts .admin-chart-category.is-primary{border-color:rgba(242,84,103,.28);background:rgba(242,84,103,.07);color:#ff9aa6}
 #admin-panel-charts .admin-chart-category.is-extra{border-color:rgba(214,80,221,.3);background:rgba(214,80,221,.075);color:#e995ee}
-#admin-panel-charts .admin-chart-download{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;gap:9px;min-height:42px;padding:9px 13px;border:1px solid rgba(242,84,103,.38);border-radius:7px;background:#f254670b;color:#f18b97;font:600 13px/1.3 var(--font);white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+#admin-panel-charts .admin-chart-download{grid-column:3;justify-self:end;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;gap:9px;min-height:42px;padding:9px 13px;border:1px solid rgba(242,84,103,.38);border-radius:7px;background:#f254670b;color:#f18b97;font:600 13px/1.3 var(--font);white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
 #admin-panel-charts .admin-chart-card.is-extra .admin-chart-download{border-color:rgba(214,80,221,.38);background:#d650dd0b;color:#e995ee}
 #admin-panel-charts .admin-chart-download:hover:not(:disabled){border-color:#f25467;background:#f254671c;color:#ffc1c8}
 #admin-panel-charts .admin-chart-card.is-extra .admin-chart-download:hover:not(:disabled){border-color:#d650dd;background:#d650dd1c;color:#f1b7f4}
@@ -34,10 +34,10 @@
  #admin-panel-charts .admin-charts-heading p{margin-top:6px;font-size:14px}
  #admin-panel-charts .admin-charts-refresh{width:100%}
  #admin-panel-charts .admin-chart-list{gap:16px}
- #admin-panel-charts .admin-chart-card-head{align-items:flex-start;flex-direction:column;gap:14px;padding:15px}
- #admin-panel-charts .admin-chart-card-title{gap:7px}
+ #admin-panel-charts .admin-chart-card-head{grid-template-columns:minmax(0,1fr);gap:14px;padding:15px}
+ #admin-panel-charts .admin-chart-card-title{grid-column:1;justify-self:center;gap:7px}
  #admin-panel-charts .admin-chart-card-title h4{font-size:16px}
- #admin-panel-charts .admin-chart-download{width:100%;min-height:42px}
+ #admin-panel-charts .admin-chart-download{grid-column:1;justify-self:stretch;width:100%;min-height:42px}
  #admin-panel-charts .admin-chart-mobile-list{display:grid;gap:0;min-width:0;margin:0;padding:8px 14px 12px;list-style:none;background:#0d0c0e}
  #admin-panel-charts .admin-chart-mobile-list>li{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:5px 10px;min-width:0;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.075)}
  #admin-panel-charts .admin-chart-mobile-list>li:last-child{border-bottom:0}

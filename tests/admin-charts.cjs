@@ -35,6 +35,7 @@ assert.equal(ctx.adminChartCountLabel(1,['вариант','варианта','в
 const malicious='<img src=x onerror="window.injected=true">';
 const markup=ctx.adminChartMarkup({id:'king',title:'FLARE KING',category:'основная'},[{name:malicious,count:1,rank:1}],1);
 assert(!markup.includes('<img'));assert(markup.includes('&lt;img'));assert(markup.includes('Скачать PNG'));assert(markup.includes('соотношение 4:3'));
-const accessible=ctx.adminChartAccessibleLabel({title:'FLARE KING'},kingRows);assert(accessible.includes('7 голосов'));assert(accessible.includes('6 вариантов'));
+const kingTopFive=ctx.adminChartTopFive(kingRows);assert.equal(kingRows.length,6);assert.equal(kingTopFive.length,5);assert.deepEqual(kingTopFive.map(row=>row.name),['Dony_zq','Maronnix','Akirakume','Qusti','Unlisted choice']);
+const accessible=ctx.adminChartAccessibleLabel({title:'FLARE KING'},kingTopFive,7);assert(accessible.includes('7 голосов'));assert(accessible.includes('Топ-5'));assert(!accessible.includes('6 вариантов'));
 assert.equal(ctx.adminChartEscape('"&<>\''),'&quot;&amp;&lt;&gt;&#39;');
-console.log('PASS descending full rankings, alphabetical ties, zero-vote candidates, unlisted options, duplicate-vote guard, Russian counts, accessible labels, 4:3 download markup and XSS escaping');
+console.log('PASS descending full rankings, top-five cutoff, alphabetical ties, zero-vote candidates, unlisted options, duplicate-vote guard, Russian counts, accessible labels, 4:3 download markup and XSS escaping');

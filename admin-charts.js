@@ -13,6 +13,7 @@ function adminChartRankings(model,nomination){
  rows.forEach((row,index)=>{if(row.count===0){row.rank=null;return;}if(row.count!==previous)rank=index+1;row.rank=rank;previous=row.count;});
  return rows;
 }
+function adminChartTopFive(rankings){return Array.isArray(rankings)?rankings.slice(0,5):[];}
 function adminChartCountLabel(value,forms=['голос','голоса','голосов']){
  const count=Math.abs(Number(value)||0),lastTwo=count%100,last=count%10;
  return forms[lastTwo>=11&&lastTwo<=14?2:last===1?0:last>=2&&last<=4?1:2];
@@ -20,14 +21,14 @@ function adminChartCountLabel(value,forms=['голос','голоса','голо
 function adminChartEscape(value){
  return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
-function adminChartAccessibleLabel(nomination,rankings){
- const total=rankings.reduce((sum,row)=>sum+row.count,0);
- return `Горизонтальная диаграмма «${nomination.title}»: ${total} ${adminChartCountLabel(total)}; ${rankings.length} вариантов. Полные значения перечислены ниже.`;
+function adminChartAccessibleLabel(nomination,rankings,totalVotes){
+ const total=Number.isFinite(totalVotes)?totalVotes:rankings.reduce((sum,row)=>sum+row.count,0);
+ return `Топ-${rankings.length} в горизонтальной диаграмме «${nomination.title}». Всего ${total} ${adminChartCountLabel(total)}. Показаны лидеры рейтинга.`;
 }
-function adminChartMarkup(nomination,rankings,participants){
+function adminChartMarkup(nomination,rankings,participants,totalVotes){
  const id=String(nomination.id||'nomination').replace(/[^a-z0-9_-]/gi,'-');
- const label=adminChartAccessibleLabel(nomination,rankings);
- const total=rankings.reduce((sum,row)=>sum+row.count,0);
+ const total=Number.isFinite(totalVotes)?totalVotes:rankings.reduce((sum,row)=>sum+row.count,0);
+ const label=adminChartAccessibleLabel(nomination,rankings,total);
  const accessibleRows=rankings.map(row=>`<li>${row.rank?`${row.rank} место`:'Без голосов'}: ${adminChartEscape(row.name)} — ${row.count} ${adminChartCountLabel(row.count)}</li>`).join('');
  const mobileRows=rankings.map(row=>`<li><span class="admin-chart-mobile-rank">${row.rank||'—'}</span><strong class="admin-chart-mobile-name">${adminChartEscape(row.name)}</strong><span class="admin-chart-mobile-votes">${row.count} <small>${adminChartCountLabel(row.count)}</small></span><span class="admin-chart-mobile-track" aria-hidden="true"><i style="width:${total?Math.round(row.count/total*100):0}%"></i></span></li>`).join('');
  const category=nomination.category==='доп.'?'Дополнительная':'Основная';
@@ -66,43 +67,36 @@ function adminChartRenderCanvas(canvas,chart,raysImage){
  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,1200,900);
  ctx.fillStyle='#08080a';ctx.fillRect(0,0,1200,900);
  if(raysImage?.complete&&raysImage.naturalWidth){ctx.save();ctx.globalAlpha=.82;ctx.drawImage(raysImage,0,0,1200,900);ctx.restore();}
- const shade=ctx.createLinearGradient(0,0,1050,900);shade.addColorStop(0,'rgba(6,6,9,.48)');shade.addColorStop(.55,'rgba(7,7,9,.74)');shade.addColorStop(1,'rgba(7,7,9,.94)');ctx.fillStyle=shade;ctx.fillRect(0,0,1200,900);
- const glow=ctx.createRadialGradient(1110,760,20,1110,760,420);glow.addColorStop(0,nomination.category==='доп.'?'rgba(214,80,221,.09)':'rgba(242,84,103,.08)');glow.addColorStop(1,'rgba(8,8,10,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,1200,900);
+ const shade=ctx.createLinearGradient(0,0,1050,900);shade.addColorStop(0,'rgba(6,6,9,.62)');shade.addColorStop(.58,'rgba(7,7,9,.78)');shade.addColorStop(1,'rgba(7,7,9,.94)');ctx.fillStyle=shade;ctx.fillRect(0,0,1200,900);
+ const glow=ctx.createRadialGradient(1110,760,20,1110,760,420);glow.addColorStop(0,nomination.category==='доп.'?'rgba(214,80,221,.075)':'rgba(242,84,103,.07)');glow.addColorStop(1,'rgba(8,8,10,0)');ctx.fillStyle=glow;ctx.fillRect(0,0,1200,900);
  adminChartRoundRect(ctx,35,35,1130,830,20);ctx.strokeStyle='rgba(255,255,255,.17)';ctx.lineWidth=1.2;ctx.stroke();
  const topLine=ctx.createLinearGradient(68,0,1132,0);topLine.addColorStop(0,accent);topLine.addColorStop(.48,'rgba(255,255,255,.24)');topLine.addColorStop(1,'rgba(255,255,255,.02)');ctx.fillStyle=topLine;ctx.fillRect(68,54,1064,2);
- ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.fillStyle='#fff7f0';ctx.font='800 28px "Sora",sans-serif';ctx.fillText('FLARE',80,91);
- ctx.font='400 16px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(244,239,232,.63)';ctx.fillText('AWARDS · 2026',190,89);
- ctx.textAlign='right';ctx.fillStyle='rgba(244,239,232,.52)';ctx.font='400 15px "Roundo Cyrillic",sans-serif';ctx.fillText('РЕЙТИНГ ГОЛОСОВАНИЯ',1120,89);
- ctx.textAlign='left';ctx.fillStyle=accent;ctx.font='400 17px "Roundo Cyrillic",sans-serif';ctx.fillText(nomination.category==='доп.'?'ДОПОЛНИТЕЛЬНАЯ НОМИНАЦИЯ':'ОСНОВНАЯ НОМИНАЦИЯ',80,132);
- ctx.fillStyle='#fbf7f1';ctx.font='400 44px "Roundo Cyrillic",sans-serif';
- const titleLines=adminChartWrapText(ctx,nomination.title,1030,2),titleLineHeight=52,titleTop=151;
- titleLines.forEach((line,index)=>ctx.fillText(line,80,titleTop+(index+1)*titleLineHeight));
- const titleBottom=titleTop+titleLines.length*titleLineHeight,total=chart.totalVotes,summaryY=titleBottom+27;
- ctx.font='400 17px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(238,232,224,.72)';
- ctx.fillText(`${total} ${adminChartCountLabel(total)} · ${rows.length} ${adminChartCountLabel(rows.length,['вариант','варианта','вариантов'])} · ${chart.participants} ${adminChartCountLabel(chart.participants,['участник','участника','участников'])}`,80,summaryY);
- ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,summaryY+20);ctx.lineTo(1120,summaryY+20);ctx.stroke();
- const columnY=summaryY+52;ctx.font='400 14px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(234,227,216,.50)';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText('КАНДИДАТ',120,columnY);ctx.fillText('ДОЛЯ ГОЛОСОВ',510,columnY);ctx.textAlign='right';ctx.fillText('ГОЛОСА',1110,columnY);
- const plotTop=summaryY+76,plotBottom=829,rowGap=rows.length>12?4:rows.length>7?6:8,available=Math.max(0,plotBottom-plotTop-rowGap*Math.max(0,rows.length-1)),rowHeight=rows.length?available/rows.length:0;
- const barX=510,barWidth=465,countX=1110;
- ctx.save();ctx.setLineDash([3,7]);ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
- for(const fraction of [0,.5,1]){const x=barX+barWidth*fraction;ctx.beginPath();ctx.moveTo(x,plotTop-3);ctx.lineTo(x,plotBottom);ctx.stroke();}
- ctx.restore();
+ ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.font='800 30px "Sora",sans-serif';
+ const logoGradient=ctx.createLinearGradient(0,62,0,98);logoGradient.addColorStop(0,'#FFE62F');logoGradient.addColorStop(.52,'#FFB600');logoGradient.addColorStop(1,'#FF7400');ctx.fillStyle=logoGradient;ctx.fillText('FLARE 2026',80,94);
+ ctx.textAlign='center';ctx.fillStyle=accent;ctx.font='700 16px "Roundo Cyrillic",sans-serif';ctx.fillText(nomination.category==='доп.'?'ДОПОЛНИТЕЛЬНАЯ НОМИНАЦИЯ':'ОСНОВНАЯ НОМИНАЦИЯ',600,143);
+ ctx.fillStyle='#fbf7f1';ctx.font='700 46px "Roundo Cyrillic",sans-serif';
+ const titleLines=adminChartWrapText(ctx,nomination.title,1020,2),titleLineHeight=52,titleFirstBaseline=190;
+ titleLines.forEach((line,index)=>ctx.fillText(line,600,titleFirstBaseline+index*titleLineHeight));
+ const dividerY=titleFirstBaseline+(titleLines.length-1)*titleLineHeight+36;
+ ctx.strokeStyle='rgba(255,255,255,.13)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,dividerY);ctx.lineTo(1120,dividerY);ctx.stroke();
+ const columnY=dividerY+28,plotTop=columnY+28,plotBottom=820;
+ ctx.font='500 14px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(234,227,216,.56)';ctx.textBaseline='middle';ctx.textAlign='left';ctx.fillText('КАНДИДАТ',122,columnY);ctx.fillText('ДОЛЯ ГОЛОСОВ',510,columnY);ctx.textAlign='right';ctx.fillText('ГОЛОСА',1055,columnY);
+ const rowGap=rows.length>=5?14:rows.length===4?18:22,available=Math.max(0,plotBottom-plotTop-rowGap*Math.max(0,rows.length-1)),rowHeight=rows.length?Math.min(96,available/rows.length):0,groupHeight=rowHeight*rows.length+rowGap*Math.max(0,rows.length-1),firstRowY=plotTop+Math.max(0,(plotBottom-plotTop-groupHeight)/2);
+ const rankX=96,nameX=122,nameWidth=365,barX=510,barWidth=445,countX=1055;
  rows.forEach((row,index)=>{
-  const y=plotTop+index*(rowHeight+rowGap),center=y+rowHeight/2;
-  if(index===0&&row.count>0){ctx.fillStyle=nomination.category==='доп.'?'rgba(214,80,221,.105)':'rgba(242,84,103,.105)';adminChartRoundRect(ctx,78,y+1,1044,Math.max(1,rowHeight-2),Math.min(10,rowHeight/2));ctx.fill();}
-  else if(index%2===1){ctx.fillStyle='rgba(255,255,255,.018)';adminChartRoundRect(ctx,78,y+1,1044,Math.max(1,rowHeight-2),Math.min(10,rowHeight/2));ctx.fill();}
-  ctx.textBaseline='middle';ctx.textAlign='center';ctx.font=`600 ${Math.max(13,Math.min(17,rowHeight*.42))}px "Roundo Cyrillic",sans-serif`;ctx.fillStyle=row.rank===1?accent:'rgba(235,228,218,.56)';ctx.fillText(row.rank?String(row.rank):'—',96,center);
-  const fontSize=Math.max(13,Math.min(23,rowHeight*.58));ctx.font=`400 ${fontSize}px "Roundo Cyrillic",sans-serif`;ctx.textAlign='left';ctx.fillStyle=row.rank===1?'#fbf4ed':'rgba(242,237,229,.84)';
-  const maxLines=rowHeight>=fontSize*2.15?2:1,lines=adminChartWrapText(ctx,row.name,365,maxLines),lineHeight=Math.min(fontSize*1.12,(rowHeight-3)/Math.max(1,lines.length)),firstLineY=center-(lines.length-1)*lineHeight/2;
-  lines.forEach((line,lineIndex)=>ctx.fillText(line,120,firstLineY+lineIndex*lineHeight));
-  const barHeight=Math.max(5,Math.min(13,rowHeight*.34)),barY=center-barHeight/2;
-  adminChartRoundRect(ctx,barX,barY,barWidth,barHeight,barHeight/2);ctx.fillStyle='rgba(255,255,255,.09)';ctx.fill();
+  const y=firstRowY+index*(rowHeight+rowGap),center=y+rowHeight/2;
+  if(index===0&&row.count>0){ctx.fillStyle=nomination.category==='доп.'?'rgba(214,80,221,.10)':'rgba(242,84,103,.10)';adminChartRoundRect(ctx,78,y+2,1044,Math.max(1,rowHeight-4),Math.min(10,rowHeight/2));ctx.fill();}
+  else if(index%2===1){ctx.fillStyle='rgba(255,255,255,.018)';adminChartRoundRect(ctx,78,y+2,1044,Math.max(1,rowHeight-4),Math.min(10,rowHeight/2));ctx.fill();}
+  ctx.textBaseline='middle';ctx.textAlign='center';ctx.font=`600 ${Math.max(14,Math.min(18,rowHeight*.22))}px "Roundo Cyrillic",sans-serif`;ctx.fillStyle=row.rank===1?accent:'rgba(235,228,218,.62)';ctx.fillText(row.rank?String(row.rank):'—',rankX,center);
+  const fontSize=Math.max(15,Math.min(24,rowHeight*.40));ctx.font=`700 ${fontSize}px "Roundo Cyrillic",sans-serif`;ctx.textAlign='left';ctx.fillStyle=row.rank===1?'#fbf4ed':'rgba(242,237,229,.88)';
+  const maxLines=rowHeight>=fontSize*2.15?2:1,lines=adminChartWrapText(ctx,row.name,nameWidth,maxLines),lineHeight=Math.min(fontSize*1.12,(rowHeight-6)/Math.max(1,lines.length)),firstLineY=center-(lines.length-1)*lineHeight/2;
+  lines.forEach((line,lineIndex)=>ctx.fillText(line,nameX,firstLineY+lineIndex*lineHeight));
+  const barHeight=Math.max(6,Math.min(14,rowHeight*.18)),barY=center-barHeight/2;
+  adminChartRoundRect(ctx,barX,barY,barWidth,barHeight,barHeight/2);ctx.fillStyle='rgba(255,255,255,.10)';ctx.fill();
   if(row.count>0&&chart.totalVotes>0){const fillWidth=Math.max(5,barWidth*row.count/chart.totalVotes),gradient=ctx.createLinearGradient(barX,0,barX+Math.max(fillWidth,1),0);gradient.addColorStop(0,accent);gradient.addColorStop(1,nomination.category==='доп.'?'rgba(214,80,221,.72)':'rgba(242,84,103,.72)');adminChartRoundRect(ctx,barX,barY,Math.min(barWidth,fillWidth),barHeight,barHeight/2);ctx.fillStyle=gradient;ctx.fill();}
-  ctx.textAlign='right';ctx.font=`600 ${Math.max(14,Math.min(20,rowHeight*.50))}px "Roundo Cyrillic",sans-serif`;ctx.fillStyle=row.rank===1?accent:'#eee6dc';ctx.fillText(String(row.count),countX,center);
-  ctx.strokeStyle='rgba(255,255,255,.055)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,y+rowHeight);ctx.lineTo(1120,y+rowHeight);ctx.stroke();
+  ctx.textAlign='right';ctx.font=`600 ${Math.max(16,Math.min(22,rowHeight*.26))}px "Roundo Cyrillic",sans-serif`;ctx.fillStyle=row.rank===1?accent:'#eee6dc';ctx.fillText(String(row.count),countX,center);
+  if(index<rows.length-1){ctx.strokeStyle='rgba(255,255,255,.075)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(80,y+rowHeight+rowGap/2);ctx.lineTo(1120,y+rowHeight+rowGap/2);ctx.stroke();}
  });
- ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.font='400 13px "Roundo Cyrillic",sans-serif';ctx.fillStyle='rgba(230,224,215,.46)';ctx.fillText('Результаты текущего голосования · FLARE AWARDS 2026',80,844);
- ctx.textAlign='right';ctx.fillStyle=accent;ctx.font='800 13px "Sora",sans-serif';ctx.fillText('FLARE',1120,844);
  return true;
 }
 function mountAdminCharts(host,initial){
@@ -118,8 +112,8 @@ function mountAdminCharts(host,initial){
  const chartsHost=host,find=selector=>chartsHost.querySelector(selector);
  function chartData(){
   return model.nominations.filter(nomination=>nomination.category!=='архив').map(nomination=>{
-   const rankings=adminChartRankings(model,nomination),votes=model.votes.filter(vote=>vote.nomination.id===nomination.id);
-   return {nomination,rankings,totalVotes:rankings.reduce((sum,row)=>sum+row.count,0),participants:new Set(votes.map(vote=>vote.voter)).size};
+   const fullRankings=adminChartRankings(model,nomination),rankings=adminChartTopFive(fullRankings),votes=model.votes.filter(vote=>vote.nomination.id===nomination.id);
+   return {nomination,rankings,totalVotes:fullRankings.reduce((sum,row)=>sum+row.count,0),participants:new Set(votes.map(vote=>vote.voter)).size};
   });
  }
  function observeCanvases(){
@@ -142,14 +136,14 @@ function mountAdminCharts(host,initial){
  }
  function render(){
   const charts=chartData(),refreshLabel=`Обновить диаграммы${updated?` · ${updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`:''}`;
-  chartsHost.innerHTML=`<div class="admin-charts-heading"><div><h3>Диаграммы голосования</h3><p>Без фото · по убыванию голосов · PNG 4:3 на каждую номинацию.</p></div><button class="admin-charts-refresh" id="admin-charts-refresh" type="button">${refreshLabel}</button></div><p class="admin-charts-error" id="admin-charts-error" role="alert" hidden></p><div class="admin-chart-list">${charts.length?charts.map(chart=>adminChartMarkup(chart.nomination,chart.rankings,chart.participants)).join(''):'<div class="admin-chart-empty"><strong>Нет номинаций для отображения</strong><p>В этом раунде пока нет диаграмм.</p></div>'}</div>`;
+  chartsHost.innerHTML=`<div class="admin-charts-heading"><div><h3>Диаграммы голосования</h3><p>Без фото · по убыванию голосов · PNG 4:3 на каждую номинацию.</p></div><button class="admin-charts-refresh" id="admin-charts-refresh" type="button">${refreshLabel}</button></div><p class="admin-charts-error" id="admin-charts-error" role="alert" hidden></p><div class="admin-chart-list">${charts.length?charts.map(chart=>adminChartMarkup(chart.nomination,chart.rankings,chart.participants,chart.totalVotes)).join(''):'<div class="admin-chart-empty"><strong>Нет номинаций для отображения</strong><p>В этом раунде пока нет диаграмм.</p></div>'}</div>`;
   chartsHost.querySelectorAll('[data-admin-chart-data]').forEach(node=>{
    const chart=charts.find(entry=>entry.nomination.id===node.dataset.adminChartData);if(!chart)return;
    node.textContent=JSON.stringify({totalVotes:chart.totalVotes,participants:chart.participants,updated:updated?.toISOString()||null});
   });
   chartsHost.querySelectorAll('.admin-chart-canvas').forEach(canvas=>{
    const id=canvas.closest('[data-admin-chart-card]')?.dataset.adminChartCard,chart=charts.find(entry=>entry.nomination.id===id);if(!chart)return;
-   const label=adminChartAccessibleLabel(chart.nomination,chart.rankings),figcaption=canvas.nextElementSibling;
+   const label=adminChartAccessibleLabel(chart.nomination,chart.rankings,chart.totalVotes),figcaption=canvas.nextElementSibling;
    canvas.setAttribute('aria-label',label);canvas.setAttribute('data-nomination',id);
    if(figcaption)figcaption.innerHTML=`${adminChartEscape(label)}<ol class="admin-chart-accessible-list">${chart.rankings.map(row=>`<li>${row.rank?`${row.rank} место`:'Без голосов'}: ${adminChartEscape(row.name)} — ${row.count} ${adminChartCountLabel(row.count)}</li>`).join('')}</ol>`;
   });
