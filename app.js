@@ -439,7 +439,7 @@ function loadPublicEventPollWinner({force=false}={}){
   return request;
 }
 function initCountdown(){
-  const units={days:$('#countdown-days'),hours:$('#countdown-hours'),minutes:$('#countdown-minutes')},minuteLabel=$('#countdown-minutes-label'),status=$('#countdown-status'),label=$('#countdown-title'),values=$('.countdown-values',$('#vote-countdown')),box=$('#vote-countdown');
+  const units={days:$('#countdown-days'),hours:$('#countdown-hours'),minutes:$('#countdown-minutes')},unitLabels={days:$('#countdown-days-label'),hours:$('#countdown-hours-label'),minutes:$('#countdown-minutes-label')},status=$('#countdown-status'),label=$('#countdown-title'),values=$('.countdown-values',$('#vote-countdown')),box=$('#vote-countdown');
   let timer,currentPhase=-1,currentLeaderSignature='',pollLoadStarted=false,pollLoadFailed=false;
   const pad=n=>String(n).padStart(2,'0'),digitAnimations=new WeakMap();
   const setDigit=(element,value)=>{
@@ -509,7 +509,7 @@ function initCountdown(){
       }
       box.setAttribute('aria-label',label.textContent.toLowerCase());
     }
-    const minuteCount=Math.floor(total%3600/60);setDigit(units.days,pad(Math.floor(total/86400)));setDigit(units.hours,pad(Math.floor(total%86400/3600)));setDigit(units.minutes,pad(minuteCount));if(minuteLabel)minuteLabel.textContent=countForm(minuteCount,'минута','минуты','минут');
+    const dayCount=Math.floor(total/86400),hourCount=Math.floor(total%86400/3600),minuteCount=Math.floor(total%3600/60);setDigit(units.days,pad(dayCount));setDigit(units.hours,pad(hourCount));setDigit(units.minutes,pad(minuteCount));if(unitLabels.days)unitLabels.days.textContent=countForm(dayCount,'день','дня','дней');if(unitLabels.hours)unitLabels.hours.textContent=countForm(hourCount,'час','часа','часов');if(unitLabels.minutes)unitLabels.minutes.textContent=countForm(minuteCount,'минута','минуты','минут');
   };
   startPollLoad();tick();timer=setInterval(tick,1000);
   setInterval(()=>{if(!isEventPollClosed())loadPublicEventPollWinner({force:true}).then(()=>{currentPhase=-1;currentLeaderSignature='';tick()}).catch(error=>console.info('Не удалось обновить лидирующую дату опроса:',error.message))},60000);

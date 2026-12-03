@@ -1,7 +1,13 @@
 // Browser regression: nomination voting is read-only after close; ceremony-date poll remains independent.
 // Uses external puppeteer-core@24.31.0 + @sparticuz/chromium@143.0.4 via NODE_PATH.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),p=require('puppeteer-core'),C=require('@sparticuz/chromium');
-const app=fs.readFileSync('app.js','utf8'),schema=fs.readFileSync('supabase/schema.sql','utf8'),migration=fs.readFileSync('supabase/migrations/20261109_close_nomination_ballot_keep_event_poll.sql','utf8'),ceremonyMigration=fs.readFileSync('supabase/migrations/20261203165838_close_event_poll_set_ceremony_19_msk.sql','utf8');
+const app=fs.readFileSync('app.js','utf8'),index=fs.readFileSync('index.html','utf8'),schema=fs.readFileSync('supabase/schema.sql','utf8'),migration=fs.readFileSync('supabase/migrations/20261109_close_nomination_ballot_keep_event_poll.sql','utf8'),ceremonyMigration=fs.readFileSync('supabase/migrations/20261203165838_close_event_poll_set_ceremony_19_msk.sql','utf8');
+assert.match(index,/id="countdown-days-label">дней<\/small>/);
+assert.match(index,/id="countdown-hours-label">часов<\/small>/);
+assert.match(index,/app\.js\?v=140/);
+assert.match(app,/unitLabels\.days\.textContent=countForm\(dayCount,'день','дня','дней'\)/);
+assert.match(app,/unitLabels\.hours\.textContent=countForm\(hourCount,'час','часа','часов'\)/);
+assert.match(app,/unitLabels\.minutes\.textContent=countForm\(minuteCount,'минута','минуты','минут'\)/);
 assert.match(app,/const closing=new Date\('2026-10-23T00:00:00Z'\)/);
 assert.match(schema,/select now\(\) >= timestamptz '2026-10-23 00:00:00\+00'/);
 assert.match(schema,/if flare_closed\(\) then raise exception 'Голосование завершено\. Голоса больше нельзя изменить\.'/);
@@ -73,7 +79,8 @@ assert.match(app,/if\(!state\.session\|\|!state\.eventChoice\|\|isEventPollClose
    const pollSaved=state.eventSaved==='dec-5'&&calls.some(call=>call.name==='save_event_choice'&&call.args.p_choice_id==='dec-5');
    publicEventPollWinner={...publicEventPollWinner,closed:true,choiceIds:['dec-5'],target:new Date('2026-12-05T19:00:00+03:00'),pollResults:{'dec-4':4,'dec-5':5,'dec-6':1,'postpone-next-week':1}};renderEventOptions();
    const pollDisabledAfter=[...document.querySelectorAll('[data-event-choice]')].every(button=>button.disabled),pollHeading=document.querySelector('.poll-copy h2').textContent,pollSummary=document.querySelector('.poll-copy p').textContent;
-   return {ballotView,pollEnabledBefore,pollSaved,pollDisabledAfter,countdownTarget,pollHeading,pollSummary};
+   const countdownDeclensions=[0,1,2,4,5,11,21,22,25].map(n=>[n,countForm(n,'день','дня','дней'),countForm(n,'час','часа','часов'),countForm(n,'минута','минуты','минут')]);
+   return {ballotView,pollEnabledBefore,pollSaved,pollDisabledAfter,countdownTarget,pollHeading,pollSummary,countdownDeclensions};
   });
   assert.deepEqual(result.ballotView,{ballotClosed:true,categoryTileEnabled:true,savedChoiceHighlighted:true,savedChoiceDisabled:true,voteActionDisabled:true,readOnlyMessage:true});
   assert.equal(result.pollEnabledBefore,true);
@@ -83,6 +90,7 @@ assert.match(app,/if\(!state\.session\|\|!state\.eventChoice\|\|isEventPollClose
   assert.equal(result.pollHeading,'Премия — 5 декабря · суббота · 19:00 МСК');
   assert.match(result.pollSummary,/Пятница, 4 декабря — 4 голоса; Суббота, 5 декабря — 5 голосов; Воскресенье, 6 декабря — 1 голос; Перенос на следующую неделю — 1 голос/);
   assert.match(result.pollSummary,/Результаты прежнего опроса сохранены/);
+  assert.deepEqual(result.countdownDeclensions,[[0,'дней','часов','минут'],[1,'день','час','минута'],[2,'дня','часа','минуты'],[4,'дня','часа','минуты'],[5,'дней','часов','минут'],[11,'дней','часов','минут'],[21,'день','час','минута'],[22,'дня','часа','минуты'],[25,'дней','часов','минут']]);
   assert.deepEqual(errors,[]);
   console.log('PASS: closed nomination ballot and date poll, 19:00 Moscow countdown, preserved previous poll and new poll snapshot.');
  }finally{await browser.close()}
