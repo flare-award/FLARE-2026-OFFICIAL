@@ -103,8 +103,20 @@ create table if not exists public.flare_access_settings (
   accounts_closed boolean not null default false
 );
 INSERT INTO public.flare_access_settings(singleton,accounts_closed) VALUES(true,false) ON CONFLICT(singleton) DO NOTHING;
+-- Keeps a new poll snapshot and the official ceremony schedule separate from the original, preserved vote rows.
+create table if not exists public.flare_ceremony_settings (
+  singleton boolean primary key default true check(singleton),
+  poll_closed boolean not null default false,
+  poll_closed_at timestamptz,
+  selected_choice_id text check(selected_choice_id in ('dec-4','dec-5','dec-6')),
+  ceremony_at timestamptz,
+  poll_results jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  check((selected_choice_id is null)=(ceremony_at is null))
+);
+INSERT INTO public.flare_ceremony_settings(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTHING;
 
-REVOKE ALL ON public.flare_members, public.flare_authorized_emails, public.flare_accounts, public.flare_sessions, public.flare_login_attempts, public.flare_nominations, public.flare_options, public.flare_votes, public.flare_event_choices, public.flare_test_votes, public.flare_test_event_choices, public.flare_account_preferences, public.flare_access_settings FROM anon, authenticated;
+REVOKE ALL ON public.flare_members, public.flare_authorized_emails, public.flare_accounts, public.flare_sessions, public.flare_login_attempts, public.flare_nominations, public.flare_options, public.flare_votes, public.flare_event_choices, public.flare_test_votes, public.flare_test_event_choices, public.flare_account_preferences, public.flare_access_settings, public.flare_ceremony_settings FROM anon, authenticated;
 ALTER TABLE public.flare_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flare_authorized_emails ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flare_accounts ENABLE ROW LEVEL SECURITY;
@@ -118,24 +130,31 @@ ALTER TABLE public.flare_test_votes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flare_test_event_choices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flare_account_preferences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.flare_access_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.flare_ceremony_settings ENABLE ROW LEVEL SECURITY;
 
 create or replace function public.flare_closed() returns boolean language sql stable as $$
   select now() >= timestamptz '2026-10-23 00:00:00+00'
 $$;
 create or replace function public.flare_event_poll_closes_at() returns timestamptz language sql stable as $$
-  with tallies as (
+  with manual_close as (
+    select poll_closed_at from public.flare_ceremony_settings where singleton and poll_closed and poll_closed_at is not null
+  ), tallies as (
     select choice_id,count(*)::integer as vote_count from public.flare_event_choices group by choice_id
   ), leaders as (
     select choice_id from tallies where vote_count=(select max(vote_count) from tallies)
   )
-  select min(case choice_id
-    when 'dec-4' then timestamptz '2026-12-04 00:00:00+03'
-    when 'dec-5' then timestamptz '2026-12-05 00:00:00+03'
-    when 'dec-6' then timestamptz '2026-12-06 00:00:00+03'
-  end) - interval '2 days' from leaders
+  select coalesce(
+    (select poll_closed_at from manual_close),
+    (select min(case choice_id
+      when 'dec-4' then timestamptz '2026-12-04 19:00:00+03'
+      when 'dec-5' then timestamptz '2026-12-05 19:00:00+03'
+      when 'dec-6' then timestamptz '2026-12-06 19:00:00+03'
+    end) - interval '2 days' from leaders)
+  )
 $$;
 create or replace function public.flare_event_poll_closed() returns boolean language sql stable as $$
-  select coalesce(now() >= public.flare_event_poll_closes_at(),false)
+  select exists(select 1 from public.flare_ceremony_settings where singleton and poll_closed)
+    or coalesce(now() >= public.flare_event_poll_closes_at(),false)
 $$;
 create or replace function public.flare_assert_account_access(p_account uuid) returns void language plpgsql security definer set search_path=public,extensions,pg_temp as $$
 begin
@@ -366,18 +385,43 @@ begin
 end $$;
 
 create or replace function public.get_event_poll_winner() returns jsonb language plpgsql stable security definer set search_path=public,extensions,pg_temp as $$
-declare v_choice_ids jsonb; v_closed boolean; v_closes_at timestamptz;
+declare
+  v_choice_ids jsonb;
+  v_selected_choice text;
+  v_closed boolean;
+  v_closes_at timestamptz;
+  v_target_at timestamptz;
+  v_poll_results jsonb;
 begin
-  with tallies as (
-    select choice_id,count(*)::integer as vote_count from public.flare_event_choices group by choice_id
-  ), leaders as (
-    select choice_id from tallies where vote_count=(select max(vote_count) from tallies)
-  )
-  select coalesce(jsonb_agg(choice_id order by choice_id),'[]'::jsonb)
-  into v_choice_ids from leaders;
+  select selected_choice_id,ceremony_at,poll_results
+    into v_selected_choice,v_target_at,v_poll_results
+    from public.flare_ceremony_settings where singleton;
+  if v_selected_choice is not null then
+    v_choice_ids:=jsonb_build_array(v_selected_choice);
+  else
+    with tallies as (
+      select choice_id,count(*)::integer as vote_count from public.flare_event_choices group by choice_id
+    ), leaders as (
+      select choice_id from tallies where vote_count=(select max(vote_count) from tallies)
+    )
+    select coalesce(jsonb_agg(choice_id order by choice_id),'[]'::jsonb)
+      into v_choice_ids from leaders;
+    select min(case picked.choice_id
+      when 'dec-4' then timestamptz '2026-12-04 19:00:00+03'
+      when 'dec-5' then timestamptz '2026-12-05 19:00:00+03'
+      when 'dec-6' then timestamptz '2026-12-06 19:00:00+03'
+    end) into v_target_at
+    from jsonb_array_elements_text(v_choice_ids) as picked(choice_id);
+  end if;
   v_closed:=public.flare_event_poll_closed();
   v_closes_at:=public.flare_event_poll_closes_at();
-  return jsonb_build_object('closed',v_closed,'choice_ids',v_choice_ids,'closes_at',v_closes_at);
+  return jsonb_build_object(
+    'closed',v_closed,
+    'choice_ids',v_choice_ids,
+    'closes_at',v_closes_at,
+    'target_at',v_target_at,
+    'poll_results',coalesce(v_poll_results,'{}'::jsonb)
+  );
 end $$;
 
 create or replace function public.finalize_ballot(p_token text) returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
