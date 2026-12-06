@@ -2775,6 +2775,7 @@ begin
   return jsonb_build_object('ok',true,'spent',v_price,'boing',public.flare_boing_state(v_account));
 end $$;
 
+-- Include every registered participant, including accounts with no BOING profile or score yet.
 create or replace function public.get_boing_leaders(p_token text,p_sort text default 'score')
 returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
 declare v_account uuid:=public.flare_session_account(p_token); v_leaders jsonb;
@@ -2782,19 +2783,23 @@ begin
   perform public.flare_assert_account_access(v_account);
   if p_sort not in ('score','coins') then raise exception 'Неизвестная сортировка.'; end if;
   with players as (
-    select a.nickname,
-      p.bob_name,public.flare_boing_streak_state(p.account_id) as streak,
-      p.best_score,p.coins,p.total_clicks
-    from public.flare_boing_profiles p join public.flare_accounts a on a.id=p.account_id
-    where p.total_clicks>0 and not a.is_test_account
+    select a.nickname,coalesce(p.bob_name,'BOB') as bob_name,
+      coalesce(public.flare_boing_streak_state(a.id),jsonb_build_object(
+        'days',0,'best',0,'bonus',0,'today_score',0,'qualified_today',false,
+        'goal',1000,'timezone','Europe/Moscow','day',public.flare_boing_day()
+      )) as streak,
+      coalesce(p.best_score,0) as best_score,coalesce(p.coins,0) as coins,coalesce(p.total_clicks,0) as total_clicks
+    from public.flare_accounts a
+    left join public.flare_boing_profiles p on p.account_id=a.id
+    where not a.is_test_account and a.nickname<>'FLARE_TESTER'
   ), ranked as (
     select *,row_number() over(
       order by case when p_sort='coins' then coins else best_score end desc,
         case when p_sort='coins' then best_score else coins end desc,nickname
     ) as rank from players
-  ), limited as (select * from ranked order by rank limit 50)
+  )
   select coalesce(jsonb_agg(jsonb_build_object('rank',rank,'nickname',nickname,'bob_name',bob_name,'streak',streak,'best_score',best_score,'coins',coins,'total_clicks',total_clicks) order by rank),'[]'::jsonb)
-  into v_leaders from limited;
+  into v_leaders from ranked;
   return jsonb_build_object('sort',p_sort,'leaders',v_leaders);
 end $$;
 
