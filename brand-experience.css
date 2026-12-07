@@ -1770,11 +1770,10 @@ body.modal-scroll-locked{position:fixed;left:0;right:0;width:100%;overflow:hidde
 /* Honest fallback for a nominee without a photo; it remains a selectable card. */
 .nominee-card .portrait.portrait-placeholder{display:grid;place-items:center;background:#171716;color:#8c877d;font:500 12px var(--font);border:1px solid #ffffff12}
 
-/* Quiet read-only status, aligned with the site's understated helper text and panels. */
-.deadline-banner{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin-top:16px;padding:11px 14px;border:1px solid rgba(255,255,255,.065);border-radius:12px;background:rgba(255,255,255,.018);color:#a8a39c;font-size:13px;line-height:1.55}
+/* Quiet, slightly emphasized read-only status. */
+.deadline-banner{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin-top:16px;padding:11px 14px;border:1px solid rgba(255,255,255,.065);border-radius:12px;background:rgba(255,255,255,.018);color:#a8a39c;font-size:14px;line-height:1.55}
 .deadline-banner[hidden]{display:none}
-.deadline-banner-main{color:#c6c1b9;font-weight:500}
-.deadline-banner-detail{color:#9b968e;font-weight:400}
+.deadline-banner-main{color:#c6c1b9;font-weight:600}
 
 /* The archive year behaves like a light inline selector, not a second heading. */
 .winner-year-switch{display:inline-flex;align-items:baseline;gap:clamp(6px,.9vw,12px);margin-left:8px;vertical-align:baseline;white-space:nowrap}
@@ -1783,7 +1782,7 @@ body.modal-scroll-locked{position:fixed;left:0;right:0;width:100%;overflow:hidde
 .winner-year-button.is-active,.winner-year-button[aria-pressed="true"]{color:#f0b449;border-bottom-color:rgba(240,180,73,.72)}
 .winner-year-button:active{color:#ffd77b}
 @media(max-width:600px){
- .deadline-banner{gap:3px 7px;margin-top:14px;padding:10px 12px;border-radius:10px;font-size:12px}
+ .deadline-banner{gap:3px 7px;margin-top:14px;padding:10px 12px;border-radius:10px;font-size:13px}
  .winner-year-switch{gap:6px;margin-left:5px}
  .winner-year-button{font-size:.74em}
 }

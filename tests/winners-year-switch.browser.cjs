@@ -38,16 +38,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    bannerHasDecorativeIcon:Boolean(document.querySelector('#deadline-banner .deadline-banner-icon')),
    bannerRadius:getComputedStyle(document.querySelector('#deadline-banner')).borderRadius,
    bannerShadow:getComputedStyle(document.querySelector('#deadline-banner')).boxShadow,
-   bannerLayout:getComputedStyle(document.querySelector('#deadline-banner')).display
+   bannerLayout:getComputedStyle(document.querySelector('#deadline-banner')).display,
+   bannerFontSize:getComputedStyle(document.querySelector('#deadline-banner')).fontSize,
+   bannerFontWeight:getComputedStyle(document.querySelector('.deadline-banner-main')).fontWeight
   }));
   assert.equal(initial.year,2025);
   assert.equal(initial.count,18);
   assert.equal(initial.pressed,'true');
-  assert.equal(initial.bannerText,'Голосование за номинации завершено. Голоса доступны только для просмотра.');
+  assert.equal(initial.bannerText,'Голосование за номинантов закрыто.');
   assert.equal(initial.bannerHasDecorativeIcon,false);
   assert.equal(initial.bannerRadius,'12px');
   assert.equal(initial.bannerShadow,'none');
   assert.equal(initial.bannerLayout,'flex');
+  assert.equal(initial.bannerFontSize,'14px');
+  assert.equal(initial.bannerFontWeight,'600');
 
   await page.click('[data-winner-year="2024"]');
   await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===8);
