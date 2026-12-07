@@ -13,8 +13,14 @@ const ceremonyDates={
   'dec-5':new Date('2026-12-05T19:00:00+03:00'),
   'dec-6':new Date('2026-12-06T19:00:00+03:00')
 };
-const eventChoiceLabels={'dec-4':'4 декабря','dec-5':'5 декабря','dec-6':'6 декабря'};
 const eventCeremonyLabels={'dec-4':'4 декабря · пятница · 19:00 МСК','dec-5':'5 декабря · суббота · 19:00 МСК','dec-6':'6 декабря · воскресенье · 19:00 МСК'};
+function formatCeremonyLabel(date){
+  if(!(date instanceof Date)||!Number.isFinite(date.getTime()))return null;
+  const parts=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'}).formatToParts(date);
+  const part=type=>parts.find(item=>item.type===type)?.value;
+  const time=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Moscow'}).format(date);
+  return `${part('weekday')}, ${part('day')} ${part('month')} ${part('year')} года · ${time} МСК`;
+}
 const selfHoverMessages=['ЗА СЕБЯ НЕЛЬЗЯ ГОЛОСОВАТЬ','УБЕРИ КУРСОР','МНОГО ХОЧЕШЬ','КУДА ЛЕЗЕШЬ?','ЧИТАЙ ПРАВИЛА','ИДИ НАХУЙ','ТЫ СЛУЧАЕМ НЕ АХУЕЛ?','ДОСТУП ОТКЛОНЁН','СПАСИБО ЗА ПОНИМАНИЕ','НЕ ПОЛУЧАЕТСЯ?','ЭГОИСТ','ПИДОРАС ОБНАРУЖЕН','НЕ СЕЙЧАС','Я СКАЗАЛ НЕЛЬЗЯ','ПОПРОБУЙ ЕЩЁ РАЗ','ЩА ПОЧИНЮ, ПОДОЖДИ'];
 const isClosed=()=>Date.now()>=closing.getTime();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -68,8 +74,8 @@ function updateProgress(){
   const total=nominations.length,done=Object.keys(state.votes).length;
   $('#overall-progress').textContent=state.session?`Проголосовано: ${done}/${total}`:'Войди, чтобы голосовать';
   $('#deadline-banner').hidden=!isClosed();
-  const savedDate=eventChoiceLabels[state.eventSaved];
-  $('#event-poll-status').textContent=!state.session?'Войди в аккаунт, чтобы ответить на опрос.':state.eventSaving?'Сохраняем твой ответ…':isEventPollClosed()?savedDate?`Опрос закрыт. Твой выбор: ${savedDate}.`:'Опрос закрыт. Дата премии определена по итогам опроса.':state.eventSaved?'Твой ответ сохранён. Его можно изменить до закрытия опроса за 2 дня до премии.':'Нажми на вариант — ответ сохранится сразу. Опрос закроется за 2 дня до премии.';
+  const pollClosed=isEventPollClosed(),ceremonyLabel=formatCeremonyLabel(publicEventPollWinner?.target);
+  $('#event-poll-status').textContent=pollClosed?ceremonyLabel?`Дата церемонии: ${ceremonyLabel}.`:'Дата премии определена.':!state.session?'Войди в аккаунт, чтобы ответить на опрос.':state.eventSaving?'Сохраняем твой ответ…':state.eventSaved?'Твой ответ сохранён. Его можно изменить до закрытия опроса за 2 дня до премии.':'Нажми на вариант — ответ сохранится сразу. Опрос закроется за 2 дня до премии.';
 }
 function countForm(count,one,few,many){const n=Math.abs(Number(count)||0)%100,last=n%10;return n>10&&n<20?many:last===1?one:last>=2&&last<=4?few:many}
 function countLabel(count,one,few,many){return `${count} ${countForm(count,one,few,many)}`}
@@ -430,7 +436,7 @@ function loadPublicEventPollWinner({force=false}={}){
     const choiceIds=(Array.isArray(result?.choice_ids)?result.choice_ids:[]).filter(id=>ceremonyDates[id]).sort((a,b)=>ceremonyDates[a]-ceremonyDates[b]);
     const closesAt=result?.closes_at?Date.parse(result.closes_at):NaN,targetAt=result?.target_at?Date.parse(result.target_at):NaN;
     publicEventPollWinnerResolved=true;
-    publicEventPollWinner={choiceIds,target:Number.isFinite(targetAt)?new Date(targetAt):choiceIds.length?ceremonyDates[choiceIds[0]]:null,closed:Boolean(result?.closed),closesAt:Number.isFinite(closesAt)?closesAt:null,pollResults:result?.poll_results&&typeof result.poll_results==='object'?result.poll_results:null};
+    publicEventPollWinner={choiceIds,target:Number.isFinite(targetAt)?new Date(targetAt):choiceIds.length?ceremonyDates[choiceIds[0]]:null,closed:Boolean(result?.closed),closesAt:Number.isFinite(closesAt)?closesAt:null};
     if($('#event-options'))renderEventOptions();
     else updateProgress();
     return publicEventPollWinner;
@@ -476,36 +482,38 @@ function initCountdown(){
     });
   };
   const showPollRetry=()=>{
-    status.replaceChildren(document.createTextNode('Не удалось получить дату из опроса. '));
+    status.replaceChildren(document.createTextNode('Не удалось получить дату премии. '));
     const retry=document.createElement('button');retry.type='button';retry.className='text-button';retry.textContent='Повторить';
     retry.onclick=()=>{pollLoadFailed=false;pollLoadStarted=false;startPollLoad()};status.append(retry);
   };
   const startPollLoad=()=>{
     if(pollLoadStarted)return;
-    pollLoadStarted=true;status.textContent='Получаем лидирующую дату из опроса…';
+    pollLoadStarted=true;status.textContent='Получаем дату премии…';
     loadPublicEventPollWinner({force:true}).then(()=>{pollLoadStarted=false;pollLoadFailed=false;currentPhase=-1;currentLeaderSignature='';tick()}).catch(()=>{pollLoadStarted=false;pollLoadFailed=true;showPollRetry()});
   };
   const tick=()=>{
     if(!publicEventPollWinnerResolved){
-      values.hidden=true;label.textContent='ДО НАЧАЛА ПРЕМИИ';box.classList.add('is-finished');box.setAttribute('aria-label','Получаем дату премии из опроса');
+      values.hidden=true;label.textContent='ДО НАЧАЛА ПРЕМИИ';box.classList.add('is-finished');box.setAttribute('aria-label','Получаем дату премии');
       if(!pollLoadFailed)startPollLoad();
       return;
     }
     const poll=publicEventPollWinner;
     if(!poll?.target){
-      values.hidden=true;label.textContent='ДАТА ПРЕМИИ НЕ ОПРЕДЕЛЕНА';status.textContent=poll?.closed?'Опрос закрыт, но голосов нет. Дату нужно определить отдельно.':'В опросе пока нет голосов. Дату определит опрос.';box.classList.add('is-finished');box.setAttribute('aria-label','Дата премии не определена');return;
+      values.hidden=true;label.textContent='ДАТА ПРЕМИИ НЕ ОПРЕДЕЛЕНА';status.textContent=poll?.closed?'Дата церемонии будет объявлена отдельно.':'Дата церемонии загружается.';box.classList.add('is-finished');box.setAttribute('aria-label','Дата премии не определена');return;
     }
     const now=Date.now(),phaseIndex=now<poll.target.getTime()?0:1,remaining=Math.max(0,poll.target.getTime()-now),total=Math.floor(remaining/1000);
     values.hidden=false;box.classList.remove('is-finished');
-    const signature=`${poll.choiceIds.join(',')}|${poll.closed?'closed':'open'}`;
+    const signature=`${poll.choiceIds.join(',')}|${poll.closed?'closed':'open'}|${poll.target.toISOString()}`;
     if(currentPhase!==phaseIndex||currentLeaderSignature!==signature){
       currentPhase=phaseIndex;currentLeaderSignature=signature;
-      const winningDates=poll.choiceIds.map(id=>eventCeremonyLabels[id]),selectedDate=eventCeremonyLabels[poll.choiceIds[0]];
+      const winningDates=poll.choiceIds.map(id=>eventCeremonyLabels[id]),selectedDate=eventCeremonyLabels[poll.choiceIds[0]],officialDate=formatCeremonyLabel(poll.target);
       label.textContent=phaseIndex===0?'ДО НАЧАЛА ПРЕМИИ':'ПРЕМИЯ УЖЕ НАЧАЛАСЬ';
-      if(poll.choiceIds.length>1){
-        status.textContent=`${poll.closed?'Опрос закрыт — ничья':'Сейчас ничья в опросе'} (${winningDates.join(' и ')}); ${phaseIndex===0?'отсчёт до':'ближайшая дата —'} ${selectedDate}`;
+      if(poll.closed){
+        status.textContent=`Дата премии: ${officialDate||selectedDate||'уточняется'}`;
+      }else if(poll.choiceIds.length>1){
+        status.textContent=`Сейчас ничья в опросе (${winningDates.join(' и ')}); ${phaseIndex===0?'отсчёт до':'ближайшая дата —'} ${selectedDate}`;
       }else{
-        status.textContent=`${poll.closed?'Дата по итогам опроса':'Пока лидирует дата по опросу'}: ${selectedDate}`;
+        status.textContent=`Пока лидирует дата по опросу: ${selectedDate}`;
       }
       box.setAttribute('aria-label',label.textContent.toLowerCase());
     }
@@ -735,23 +743,10 @@ function displayedEventResults(){
   }
   return {...results,counts,total};
 }
-function syncEventPollCopy(pollClosed){
-  const section=$('#event-poll'),eyebrow=$('.poll-copy .eyebrow',section),heading=$('.poll-copy h2',section),description=$('.poll-copy p',section);
-  if(!eyebrow||!heading||!description)return;
-  if(!pollClosed){eyebrow.textContent='ОПРОС';heading.innerHTML='Когда тебе удобнее<br>посетить <em>премию?</em>';description.textContent='Помоги выбрать день для главного вечера сообщества.';return;}
-  const poll=publicEventPollWinner,choiceId=poll?.choiceIds?.[0],ceremony=eventCeremonyLabels[choiceId];
-  eyebrow.textContent='ОПРОС ЗАКРЫТ';heading.textContent=ceremony?`Премия — ${ceremony}`:'Дата премии определена';
-  const counts=poll?.pollResults;
-  if(counts&&Object.keys(counts).length){
-    const summary=[['dec-4','Пятница, 4 декабря'],['dec-5','Суббота, 5 декабря'],['dec-6','Воскресенье, 6 декабря'],['postpone-next-week','Перенос на следующую неделю']].map(([id,label])=>`${label} — ${countLabel(Number(counts[id])||0,'голос','голоса','голосов')}`).join('; ');
-    description.textContent=`Итоги нового опроса: ${summary}. Результаты прежнего опроса сохранены.`;
-  }else description.textContent=ceremony?`Дата определена по итогам голосования. Предыдущий опрос и его ответы сохранены.`:'Опрос закрыт. Предыдущие ответы сохранены.';
-}
 function renderEventOptions(){
   const box=$('#event-options');
   const results=displayedEventResults();
   const pollClosed=isEventPollClosed();
-  syncEventPollCopy(pollClosed);
   const showResults=Boolean(state.eventSaved&&results);
   const counts=results?.counts||{};
   const total=Number(results?.total)||0;

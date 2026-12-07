@@ -391,10 +391,9 @@ declare
   v_closed boolean;
   v_closes_at timestamptz;
   v_target_at timestamptz;
-  v_poll_results jsonb;
 begin
-  select selected_choice_id,ceremony_at,poll_results
-    into v_selected_choice,v_target_at,v_poll_results
+  select selected_choice_id,ceremony_at
+    into v_selected_choice,v_target_at
     from public.flare_ceremony_settings where singleton;
   if v_selected_choice is not null then
     v_choice_ids:=jsonb_build_array(v_selected_choice);
@@ -419,8 +418,7 @@ begin
     'closed',v_closed,
     'choice_ids',v_choice_ids,
     'closes_at',v_closes_at,
-    'target_at',v_target_at,
-    'poll_results',coalesce(v_poll_results,'{}'::jsonb)
+    'target_at',v_target_at
   );
 end $$;
 
