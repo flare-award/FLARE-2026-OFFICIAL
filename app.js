@@ -21,6 +21,13 @@ function formatCeremonyLabel(date){
   const time=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Moscow'}).format(date);
   return `${part('weekday')}, ${part('day')} ${part('month')} ${part('year')} года · ${time} МСК`;
 }
+function formatCeremonyCountdownLabel(date){
+  if(!(date instanceof Date)||!Number.isFinite(date.getTime()))return null;
+  const parts=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'}).formatToParts(date);
+  const part=type=>parts.find(item=>item.type===type)?.value;
+  const time=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Moscow'}).format(date);
+  return `${part('day')} ${part('month')} ${part('year')} года - ${time} МСК`;
+}
 const selfHoverMessages=['ЗА СЕБЯ НЕЛЬЗЯ ГОЛОСОВАТЬ','УБЕРИ КУРСОР','МНОГО ХОЧЕШЬ','КУДА ЛЕЗЕШЬ?','ЧИТАЙ ПРАВИЛА','ИДИ НАХУЙ','ТЫ СЛУЧАЕМ НЕ АХУЕЛ?','ДОСТУП ОТКЛОНЁН','СПАСИБО ЗА ПОНИМАНИЕ','НЕ ПОЛУЧАЕТСЯ?','ЭГОИСТ','ПИДОРАС ОБНАРУЖЕН','НЕ СЕЙЧАС','Я СКАЗАЛ НЕЛЬЗЯ','ПОПРОБУЙ ЕЩЁ РАЗ','ЩА ПОЧИНЮ, ПОДОЖДИ'];
 const isClosed=()=>Date.now()>=closing.getTime();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -506,10 +513,10 @@ function initCountdown(){
     const signature=`${poll.choiceIds.join(',')}|${poll.closed?'closed':'open'}|${poll.target.toISOString()}`;
     if(currentPhase!==phaseIndex||currentLeaderSignature!==signature){
       currentPhase=phaseIndex;currentLeaderSignature=signature;
-      const winningDates=poll.choiceIds.map(id=>eventCeremonyLabels[id]),selectedDate=eventCeremonyLabels[poll.choiceIds[0]],officialDate=formatCeremonyLabel(poll.target);
+      const winningDates=poll.choiceIds.map(id=>eventCeremonyLabels[id]),selectedDate=eventCeremonyLabels[poll.choiceIds[0]],officialDate=formatCeremonyCountdownLabel(poll.target);
       label.textContent=phaseIndex===0?'ДО НАЧАЛА ПРЕМИИ':'ПРЕМИЯ УЖЕ НАЧАЛАСЬ';
       if(poll.closed){
-        status.textContent=`Дата премии: ${officialDate||selectedDate||'уточняется'}`;
+        status.textContent=officialDate||'Дата премии уточняется';
       }else if(poll.choiceIds.length>1){
         status.textContent=`Сейчас ничья в опросе (${winningDates.join(' и ')}); ${phaseIndex===0?'отсчёт до':'ближайшая дата —'} ${selectedDate}`;
       }else{
