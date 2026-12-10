@@ -54,7 +54,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(initial.bannerFontWeight,'600');
 
   await page.click('[data-winner-year="2024"]');
-  await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===8);
+  await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===9);
   const winners2024=await page.evaluate(()=>({
    year:state.winnerYear,
    pressed2024:document.querySelector('[data-winner-year="2024"]').getAttribute('aria-pressed'),
@@ -71,6 +71,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(winners2024.firstRank,'01');
   assert.deepEqual(winners2024.cards,[
    ['FLARE KING','Maronnix'],
+   ['ИГРА ГОДА','Fortnite'],
    ['MULTIGAMING ГОДА','Maronnix'],
    ['ЛУЧШИЙ CS-УЧАСТНИК','Akirakume'],
    ['ЛУЧШИЙ FORTNITE-УЧАСТНИК','Dony_zq'],
@@ -101,6 +102,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(layout.bannerOverflows,false);
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: understated read-only notice, accessible year buttons, all eight 2024 winners, and return to 2025.');
+  console.log('PASS: understated read-only notice, accessible year buttons, all nine 2024 winners, and return to 2025.');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});
