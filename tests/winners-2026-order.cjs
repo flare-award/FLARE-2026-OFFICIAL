@@ -1,12 +1,12 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const expectedIds=[
- 'flare-king','game-of-year','multigaming','best-cs','best-rematch','conflict-of-year',
- 'meme-of-year','breakthrough','clip-of-year','vibe-of-year','scam-of-year','event-of-year',
- 'squad-of-year','style-of-year','sos-of-year','aura-of-year','chatter-of-year','shame-of-year'
+ 'flare-king','game-of-year','best-cs','best-rematch','multigaming','meme-of-year','conflict-of-year',
+ 'breakthrough','clip-of-year','vibe-of-year','scam-of-year','event-of-year','squad-of-year',
+ 'sos-of-year','style-of-year','aura-of-year','chatter-of-year','shame-of-year'
 ];
 const sources=[
  ['schema',fs.readFileSync('supabase/schema.sql','utf8')],
- ['migration',fs.readFileSync('supabase/migrations/20261213094034_set_2026_archive_nomination_order.sql','utf8')]
+ ['migration',fs.readFileSync('supabase/migrations/20261213094405_revise_2026_archive_order.sql','utf8')]
 ];
 for(const [label,source] of sources){
  const fn=source.match(/create or replace function public\.get_public_winners\(\)[\s\S]*?end\s+\$\$;/i)?.[0];

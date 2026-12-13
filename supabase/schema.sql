@@ -354,19 +354,19 @@ begin
     order by case n.id
       when 'flare-king' then 1
       when 'game-of-year' then 2
-      when 'multigaming' then 3
-      when 'best-cs' then 4
-      when 'best-rematch' then 5
-      when 'conflict-of-year' then 6
-      when 'meme-of-year' then 7
+      when 'best-cs' then 3
+      when 'best-rematch' then 4
+      when 'multigaming' then 5
+      when 'meme-of-year' then 6
+      when 'conflict-of-year' then 7
       when 'breakthrough' then 8
       when 'clip-of-year' then 9
       when 'vibe-of-year' then 10
       when 'scam-of-year' then 11
       when 'event-of-year' then 12
       when 'squad-of-year' then 13
-      when 'style-of-year' then 14
-      when 'sos-of-year' then 15
+      when 'sos-of-year' then 14
+      when 'style-of-year' then 15
       when 'aura-of-year' then 16
       when 'chatter-of-year' then 17
       when 'shame-of-year' then 18
