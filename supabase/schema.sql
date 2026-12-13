@@ -349,7 +349,30 @@ end $$;
 create or replace function public.get_public_winners() returns jsonb language plpgsql stable security definer set search_path=public,extensions,pg_temp as $$
 declare v_winners jsonb;
 begin
-  select coalesce(jsonb_agg(jsonb_build_object('nomination_id',n.id,'title',n.title,'category',n.category,'winners',coalesce(w.winners,'[]'::jsonb)) order by case n.category when 'основная' then 0 else 1 end,n.title),'[]'::jsonb)
+  select coalesce(jsonb_agg(
+    jsonb_build_object('nomination_id',n.id,'title',n.title,'category',n.category,'winners',coalesce(w.winners,'[]'::jsonb))
+    order by case n.id
+      when 'flare-king' then 1
+      when 'game-of-year' then 2
+      when 'multigaming' then 3
+      when 'best-cs' then 4
+      when 'best-rematch' then 5
+      when 'conflict-of-year' then 6
+      when 'meme-of-year' then 7
+      when 'breakthrough' then 8
+      when 'clip-of-year' then 9
+      when 'vibe-of-year' then 10
+      when 'scam-of-year' then 11
+      when 'event-of-year' then 12
+      when 'squad-of-year' then 13
+      when 'style-of-year' then 14
+      when 'sos-of-year' then 15
+      when 'aura-of-year' then 16
+      when 'chatter-of-year' then 17
+      when 'shame-of-year' then 18
+      else 99
+    end,n.title
+  ),'[]'::jsonb)
   into v_winners
   from public.flare_nominations n
   left join lateral (
