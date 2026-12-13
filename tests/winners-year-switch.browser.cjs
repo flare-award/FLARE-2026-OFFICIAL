@@ -1,4 +1,4 @@
-// Browser regression for the archive-year selector and the nomination read-only notice.
+// Browser regression for the archive-year selector and closed ballot state without an on-page banner.
 // Uses external puppeteer-core@24.31.0 + @sparticuz/chromium@143.0.4 via NODE_PATH.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),p=require('puppeteer-core'),C=require('@sparticuz/chromium');
 
@@ -28,30 +28,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   });
   await page.goto('http://flare.test/',{waitUntil:'load'});
   await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===18);
-  await page.waitForFunction(()=>{const banner=document.querySelector('#deadline-banner');return banner&&!banner.hidden});
 
   const initial=await page.evaluate(()=>({
    year:state.winnerYear,
    count:document.querySelectorAll('#winner-track .winner-card').length,
    pressed:document.querySelector('[data-winner-year="2025"]').getAttribute('aria-pressed'),
-   bannerText:document.querySelector('#deadline-banner').textContent.replace(/\s+/g,' ').trim(),
-   bannerHasDecorativeIcon:Boolean(document.querySelector('#deadline-banner .deadline-banner-icon')),
-   bannerRadius:getComputedStyle(document.querySelector('#deadline-banner')).borderRadius,
-   bannerShadow:getComputedStyle(document.querySelector('#deadline-banner')).boxShadow,
-   bannerLayout:getComputedStyle(document.querySelector('#deadline-banner')).display,
-   bannerFontSize:getComputedStyle(document.querySelector('#deadline-banner')).fontSize,
-   bannerFontWeight:getComputedStyle(document.querySelector('.deadline-banner-main')).fontWeight
+   closed:isClosed(),
+   hasDeadlineBanner:Boolean(document.querySelector('#deadline-banner'))
   }));
   assert.equal(initial.year,2025);
   assert.equal(initial.count,18);
   assert.equal(initial.pressed,'true');
-  assert.equal(initial.bannerText,'Голосование за номинантов закрыто.');
-  assert.equal(initial.bannerHasDecorativeIcon,false);
-  assert.equal(initial.bannerRadius,'12px');
-  assert.equal(initial.bannerShadow,'none');
-  assert.equal(initial.bannerLayout,'flex');
-  assert.equal(initial.bannerFontSize,'14px');
-  assert.equal(initial.bannerFontWeight,'600');
+  assert.equal(initial.closed,true);
+  assert.equal(initial.hasDeadlineBanner,false);
 
   await page.click('[data-winner-year="2024"]');
   await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===9);
@@ -94,14 +83,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const layout=await page.evaluate(()=>{
     const wrap=document.querySelector('.winners-section .wrap').getBoundingClientRect();
     const selector=document.querySelector('.winner-year-switch').getBoundingClientRect();
-    const banner=document.querySelector('#deadline-banner');
-    return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,selectorLeft:selector.left,selectorRight:selector.right,wrapLeft:wrap.left,wrapRight:wrap.right,bannerOverflows:banner.scrollWidth>banner.clientWidth};
+    return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,selectorLeft:selector.left,selectorRight:selector.right,wrapLeft:wrap.left,wrapRight:wrap.right};
    });
    assert.equal(layout.documentWidth,width);
    assert(layout.selectorLeft>=layout.wrapLeft-1&&layout.selectorRight<=layout.wrapRight+1);
-   assert.equal(layout.bannerOverflows,false);
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: understated read-only notice, accessible year buttons, all nine 2024 winners, and return to 2025.');
+  console.log('PASS: closed ballot state without a banner, accessible year buttons, all nine 2024 winners, and return to 2025.');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});

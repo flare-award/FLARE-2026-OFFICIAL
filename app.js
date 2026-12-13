@@ -80,7 +80,6 @@ function updateAccount(){
 function updateProgress(){
   const total=nominations.length,done=Object.keys(state.votes).length;
   $('#overall-progress').textContent=state.session?`Проголосовано: ${done}/${total}`:'Войди, чтобы голосовать';
-  $('#deadline-banner').hidden=!isClosed();
   const pollClosed=isEventPollClosed(),ceremonyLabel=formatCeremonyLabel(publicEventPollWinner?.target);
   $('#event-poll-status').textContent=pollClosed?ceremonyLabel?`Дата церемонии: ${ceremonyLabel}.`:'Дата премии определена.':!state.session?'Войди в аккаунт, чтобы ответить на опрос.':state.eventSaving?'Сохраняем твой ответ…':state.eventSaved?'Твой ответ сохранён. Его можно изменить до закрытия опроса за 2 дня до премии.':'Нажми на вариант — ответ сохранится сразу. Опрос закроется за 2 дня до премии.';
 }
