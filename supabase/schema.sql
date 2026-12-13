@@ -345,11 +345,10 @@ begin
   return jsonb_build_object('ok',true,'test_vote',v_is_test_account);
 end $$;
 
--- Public endpoint reveals aggregate winners only from 14 December 2026 at 00:00 Moscow time; it never returns voter identities.
+-- Public endpoint exposes aggregate winners only; it never returns voter identities.
 create or replace function public.get_public_winners() returns jsonb language plpgsql stable security definer set search_path=public,extensions,pg_temp as $$
 declare v_winners jsonb;
 begin
-  if now()<timestamptz '2026-12-14 00:00:00+03' then return jsonb_build_object('published',false,'winners','[]'::jsonb); end if;
   select coalesce(jsonb_agg(jsonb_build_object('nomination_id',n.id,'title',n.title,'category',n.category,'winners',coalesce(w.winners,'[]'::jsonb)) order by case n.category when 'основная' then 0 else 1 end,n.title),'[]'::jsonb)
   into v_winners
   from public.flare_nominations n
@@ -1660,8 +1659,7 @@ returns void language sql security definer set search_path=public,extensions,pg_
   on conflict(account_id,badge_id) do nothing
 $$;
 
--- Winner badges become available on 14 December 2026 at 00:00 Moscow time.
--- Leading vote tallies decide winners; ties share the win.
+-- Leading vote tallies decide winners; ties share the win and corresponding profile badges.
 create or replace function public.flare_sync_profile_achievement_badges(p_account uuid)
 returns boolean language plpgsql security definer set search_path=public,extensions,pg_temp as $$
 declare
@@ -1677,18 +1675,16 @@ begin
   where r.target_id=p_account and r.value=1;
   if v_upvotes>=5 then perform public.flare_equip_profile_badge(p_account,'community-favorite'); end if;
 
-  if now()>='2026-12-14 00:00:00+03'::timestamptz then
-    perform public.flare_equip_profile_badge(p_account,'winner-'||o.nomination_id)
-    from public.flare_options o
-    where o.kind='person'
-      and o.person_nickname=(select nickname from public.flare_accounts where id=p_account)
-      and exists(select 1 from public.flare_badges b where b.id='winner-'||o.nomination_id)
-      and (select count(*) from public.flare_votes v where v.nomination_id=o.nomination_id and v.option_id=o.id)=(
-        select max(tally.vote_count) from (
-          select count(*)::integer as vote_count from public.flare_votes where nomination_id=o.nomination_id group by option_id
-        ) tally
-      );
-  end if;
+  perform public.flare_equip_profile_badge(p_account,'winner-'||o.nomination_id)
+  from public.flare_options o
+  where o.kind='person'
+    and o.person_nickname=(select nickname from public.flare_accounts where id=p_account)
+    and exists(select 1 from public.flare_badges b where b.id='winner-'||o.nomination_id)
+    and (select count(*) from public.flare_votes v where v.nomination_id=o.nomination_id and v.option_id=o.id)=(
+      select max(tally.vote_count) from (
+        select count(*)::integer as vote_count from public.flare_votes where nomination_id=o.nomination_id group by option_id
+      ) tally
+    );
   select count(*)::integer into v_after from public.flare_account_badges where account_id=p_account;
   return v_after>v_before;
 end $$;

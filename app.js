@@ -734,6 +734,22 @@ function renderWinners(year=state.winnerYear){
   track.innerHTML=winners.map(([title,name,boldName],i)=>`<article class="winner-card"><div class="winner-card-top"><div class="winner-icon">${String(i+1).padStart(2,'0')}</div></div><div><div class="winner-title">${esc(title)}</div><div class="winner-name">${boldName?`<strong class="winner-name-highlight">${esc(name)}</strong>`:esc(name)}</div></div></article>`).join('');
   updateCarousel();
 }
+function loadPublicWinners2026(){
+  rpc('get_public_winners').then(result=>{
+    if(result?.published!==true||!Array.isArray(result.winners))return;
+    const winners=result.winners.map(row=>{
+      const title=typeof row?.title==='string'?row.title.trim():'';
+      const names=Array.isArray(row?.winners)?row.winners.map(winner=>typeof winner?.name==='string'?winner.name.trim():'').filter(Boolean):[];
+      return title&&names.length?[title,names.join(' · ')]:null;
+    }).filter(Boolean);
+    if(!winners.length)return;
+    previousWinnersByYear[2026]=winners;
+    const button=$('[data-winner-year="2026"]');
+    if(!button)return;
+    button.hidden=false;
+    if(state.winnerYear===2025)renderWinners(2026);
+  }).catch(error=>console.info('Не удалось загрузить победителей 2026:',error.message));
+}
 function updateCarousel(){const track=$('#winner-track'),cards=$$('.winner-card',track);if(!cards.length)return;const gap=parseFloat(getComputedStyle(track).gap)||0,width=cards[0].getBoundingClientRect().width+gap;const maxOffset=Math.max(0,track.scrollWidth-track.parentElement.clientWidth),maxIndex=Math.ceil(maxOffset/width);state.carousel=Math.max(0,Math.min(state.carousel,maxIndex));const offset=Math.min(state.carousel*width,maxOffset);track.style.transform=`translate3d(${-offset}px,0,0)`}
 let carouselDebounce=false;function moveCarousel(dir){if(carouselDebounce)return;carouselDebounce=true;state.carousel+=dir;updateCarousel();setTimeout(()=>carouselDebounce=false,360)}
 function initWinnerSwipe(){const viewport=$('.winner-window');if(!viewport)return;let start=null;viewport.addEventListener('touchstart',event=>{if(event.touches.length!==1){start=null;return}const touch=event.touches[0];start={x:touch.clientX,y:touch.clientY}},{passive:true});viewport.addEventListener('touchend',event=>{if(!start)return;const touch=event.changedTouches[0],dx=touch.clientX-start.x,dy=touch.clientY-start.y;start=null;if(Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.2)moveCarousel(dx<0?1:-1)},{passive:true});viewport.addEventListener('touchcancel',()=>{start=null},{passive:true})}
@@ -922,7 +938,7 @@ async function initializeSite(){
   };
   await loadPhotoOverrides();
   $$('.intro-link[data-category]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();history.replaceState(null,'',link.getAttribute('href'));scrollToCategoryButtons()}));
-  $$('.category-card').forEach(b=>b.onclick=()=>{b.blur();if(!state.session){state.pendingCategory=b.dataset.category;renderAuth();return}state.category=b.dataset.category;state.nominationListScrollTop=0;renderNominations()});$('#winner-prev').onclick=()=>moveCarousel(-1);$('#winner-next').onclick=()=>moveCarousel(1);$$('.winner-year-button').forEach(button=>button.addEventListener('click',()=>renderWinners(Number(button.dataset.winnerYear))));renderFaq();renderWinners();initWinnerSwipe();renderEventOptions();updateAccount();initCountdown();initFloatingHeader();window.addEventListener('resize',updateCarousel);if(state.session)loadVideoCatalog();
+  $$('.category-card').forEach(b=>b.onclick=()=>{b.blur();if(!state.session){state.pendingCategory=b.dataset.category;renderAuth();return}state.category=b.dataset.category;state.nominationListScrollTop=0;renderNominations()});$('#winner-prev').onclick=()=>moveCarousel(-1);$('#winner-next').onclick=()=>moveCarousel(1);$$('.winner-year-button').forEach(button=>button.addEventListener('click',()=>renderWinners(Number(button.dataset.winnerYear))));renderFaq();renderWinners();loadPublicWinners2026();initWinnerSwipe();renderEventOptions();updateAccount();initCountdown();initFloatingHeader();window.addEventListener('resize',updateCarousel);if(state.session)loadVideoCatalog();
   document.addEventListener('keydown',e=>{if(e.altKey&&e.shiftKey&&e.key.toLowerCase()==='a'&&state.session?.nickname.toLowerCase()==='maronnix')showAdmin()});
   syncNominationHistory();
 }
