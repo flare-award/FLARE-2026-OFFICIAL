@@ -21,13 +21,6 @@ function formatCeremonyLabel(date){
   const time=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Moscow'}).format(date);
   return `${part('weekday')}, ${part('day')} ${part('month')} ${part('year')} года · ${time} МСК`;
 }
-function formatCeremonyCountdownLabel(date){
-  if(!(date instanceof Date)||!Number.isFinite(date.getTime()))return null;
-  const parts=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Moscow'}).formatToParts(date);
-  const part=type=>parts.find(item=>item.type===type)?.value;
-  const time=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Moscow'}).format(date);
-  return `${part('day')} ${part('month')} ${part('year')} года - ${time} МСК`;
-}
 const selfHoverMessages=['ЗА СЕБЯ НЕЛЬЗЯ ГОЛОСОВАТЬ','УБЕРИ КУРСОР','МНОГО ХОЧЕШЬ','КУДА ЛЕЗЕШЬ?','ЧИТАЙ ПРАВИЛА','ИДИ НАХУЙ','ТЫ СЛУЧАЕМ НЕ АХУЕЛ?','ДОСТУП ОТКЛОНЁН','СПАСИБО ЗА ПОНИМАНИЕ','НЕ ПОЛУЧАЕТСЯ?','ЭГОИСТ','ПИДОРАС ОБНАРУЖЕН','НЕ СЕЙЧАС','Я СКАЗАЛ НЕЛЬЗЯ','ПОПРОБУЙ ЕЩЁ РАЗ','ЩА ПОЧИНЮ, ПОДОЖДИ'];
 const isClosed=()=>Date.now()>=closing.getTime();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -284,8 +277,33 @@ function setAdminDesignMode(mode){
  $$('[data-design-mode]',panel).forEach(tab=>{const active=tab.dataset.designMode===mode;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1});
  $$('[data-design-workspace]',panel).forEach(view=>view.hidden=view.dataset.designWorkspace!==mode);
 }
+function bindAdminCeremonyVideoEditor(panel){
+ const editor=$('.admin-ceremony-video-editor',panel),input=$('#admin-ceremony-video-url',panel),button=$('#admin-ceremony-video-save',panel),feedback=$('#admin-ceremony-video-feedback',panel);if(!editor||!input||!button||!feedback)return;
+ const ready=editor.dataset.ceremonyReady==='true';let savedUrl=youtubeVideoUrl(editor.dataset.ceremonyVideoId||''),saving=false;
+ const refresh=()=>{button.disabled=!ready||saving||input.value.trim()===savedUrl};
+ input.oninput=()=>{feedback.textContent='';refresh()};
+ button.onclick=async()=>{
+  if(!ready||saving||button.disabled)return;
+  const submittedUrl=input.value.trim(),videoId=youtubeVideoIdFromUrl(submittedUrl);
+  if(videoId===null){feedback.textContent='Укажи корректную ссылку на видео YouTube.';input.focus();return}
+  const token=state.session?.token;saving=true;input.disabled=true;button.disabled=true;feedback.textContent='Сохраняем ссылку…';
+  try{
+   const saved=await rpc('admin_update_ceremony_video',{p_token:token,p_video_id:videoId||null});
+   if(!editor.isConnected||token!==state.session?.token)return;
+   const savedId=saved?.ceremony_video_id;
+   if(savedId!==null&&savedId!==''&&(typeof savedId!=='string'||!/^[-A-Za-z0-9_]{11}$/.test(savedId)))throw new Error('Supabase вернул некорректный идентификатор видео.');
+   const safeId=typeof savedId==='string'?savedId:'';
+   editor.dataset.ceremonyVideoId=safeId;savedUrl=youtubeVideoUrl(safeId);input.value=savedUrl;
+   if(publicEventPollWinner)publicEventPollWinner.ceremonyVideoId=safeId||null;
+   renderCeremonyVideo(safeId);
+   feedback.textContent=safeId?'Ссылка сохранена. Видео доступно на главной.':'Ссылка удалена. На главной будет показано «Видео выйдет скоро».';
+  }catch(error){if(editor.isConnected)feedback.textContent=error.message}
+  finally{saving=false;if(input.isConnected){input.disabled=false;refresh()}}
+ };
+}
 function bindAdminVideoEditor(panel){
  const editor=$('.admin-video-editor',panel);if(!editor)return;
+ bindAdminCeremonyVideoEditor(panel);
  const ready=editor.dataset.videoReady==='true';
  const filter=()=>{const query=$('#admin-video-search',editor).value.trim().toLowerCase(),category=$('#admin-video-category',editor).value;let count=0;
   $$('[data-video-row]',editor).forEach(row=>{row.hidden=!(row.dataset.videoSearch.includes(query)&&(category==='all'||row.dataset.videoCategory===category));if(!row.hidden)count++});$('#admin-video-empty',editor).hidden=count>0;
@@ -294,7 +312,8 @@ function bindAdminVideoEditor(panel){
  $('[data-video-reload]',editor)?.addEventListener('click',async event=>{
   const button=event.currentTarget,token=state.session?.token;button.disabled=true;
   const loaded=await loadVideoCatalog();if(!panel.isConnected||token!==state.session?.token)return;
-  $('#admin-design-videos',panel).innerHTML=renderVideoOptionsEditor(loaded);bindAdminVideoEditor(panel);
+  const currentCeremony=$('.admin-ceremony-video-editor',panel),ceremonySettings=currentCeremony?.dataset.ceremonyReady==='true'?{ceremony_video_id:currentCeremony.dataset.ceremonyVideoId||null}:null;
+  $('#admin-design-videos',panel).innerHTML=renderVideoOptionsEditor(loaded,ceremonySettings);bindAdminVideoEditor(panel);
  });
  $$('[data-video-row]',editor).forEach(row=>{
   const id=row.dataset.videoRow,name=$('[data-video-name]',row),url=$('[data-video-url]',row),button=$('[data-video-save]',row),status=$('.admin-video-status',row),feedback=$('[data-video-feedback]',row);
@@ -319,12 +338,31 @@ function bindAdminVideoEditor(panel){
  });
  filter();
 }
-function renderVideoOptionsEditor(ready=true){
+function youtubeVideoIdFromUrl(value){
+ const text=String(value||'').trim();if(!text)return '';
+ try{
+  const url=new URL(text);if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.port)return null;
+  const host=url.hostname.toLowerCase().replace(/^www\./,'');let id='';
+  if(host==='youtu.be'){
+   const parts=url.pathname.split('/').filter(Boolean);if(parts.length===1)id=parts[0];
+  }else if(['youtube.com','m.youtube.com','music.youtube.com','youtube-nocookie.com'].includes(host)){
+   if(url.pathname==='/watch')id=url.searchParams.get('v')||'';
+   else{const match=url.pathname.match(/^\/(?:embed|shorts|live)\/([-A-Za-z0-9_]{11})\/?$/);if(match)id=match[1]}
+  }
+  return /^[-A-Za-z0-9_]{11}$/.test(id)?id:null;
+ }catch{return null}
+}
+function youtubeVideoUrl(videoId){return videoId?`https://youtu.be/${videoId}`:''}
+function renderVideoOptionsEditor(ready=true,ceremonySettings=null){
   const groups=nominations.filter(n=>n.nominees.some(item=>item.type==='video'));
   const videos=groups.flatMap(nomination=>nomination.nominees.filter(item=>item.type==='video').map(item=>({nomination,item})));
-  return `<section class="admin-video-editor" data-video-ready="${ready}"><div class="admin-workspace-heading"><div><h3>Видео</h3><p>Название и ссылка сохраняются на сайте для всех участников.</p></div><span class="admin-workspace-count">${videos.length} видео</span></div>${ready?'':'<div class="admin-media-error" role="alert">Не удалось загрузить актуальные ссылки. Редактирование приостановлено, чтобы не затереть данные.<button type="button" data-video-reload>Повторить загрузку</button></div>'}<div class="admin-media-tools"><input type="search" id="admin-video-search" placeholder="Найти видео…" aria-label="Поиск видео"><select id="admin-video-category" aria-label="Номинация видео"><option value="all">Все номинации</option>${groups.map(n=>`<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}</select></div><p id="admin-video-empty" class="admin-design-empty" hidden>Видео не найдены.</p><div class="admin-video-list">${videos.map(({nomination,item})=>`<details class="admin-video-row" data-video-row="${esc(item.id)}" data-video-category="${esc(nomination.id)}" data-video-search="${esc(`${item.name} ${nomination.title}`.toLowerCase())}" data-saved-name="${esc(item.name)}" data-saved-url="${esc(item.url||'')}"><summary><span class="admin-video-identity"><span>${esc(nomination.title)}</span><strong>${esc(item.name)}</strong></span><span class="admin-video-status">${item.url?'Ссылка добавлена':'Без ссылки'}</span></summary><div class="admin-video-fields"><label class="admin-video-field"><span>Название</span><input type="text" maxlength="120" required data-video-name="${esc(item.id)}" value="${esc(item.name)}" ${ready?'':'disabled'}></label><label class="admin-video-field"><span>Ссылка на видео</span><input type="url" data-video-url="${esc(item.id)}" value="${esc(item.url||'')}" placeholder="https://youtu.be/…" ${ready?'':'disabled'}></label><div class="admin-video-submit"><span data-video-feedback role="status"></span><button type="button" class="button admin-video-save" data-video-save="${esc(item.id)}" disabled>Сохранить</button></div></div></details>`).join('')}</div></section>`;
+  const ceremonyReady=Boolean(ceremonySettings&&Object.prototype.hasOwnProperty.call(ceremonySettings,'ceremony_video_id'));
+  const rawCeremonyId=ceremonySettings?.ceremony_video_id;
+  const ceremonyVideoId=typeof rawCeremonyId==='string'&&/^[-A-Za-z0-9_]{11}$/.test(rawCeremonyId)?rawCeremonyId:'';
+  const ceremonyMessage=!ceremonyReady?'Сначала выполни актуальный файл supabase/schema.sql в Supabase.':ceremonyVideoId?'Ссылка сохранена.':'Пока ссылка не добавлена — на главной будет показано «Видео выйдет скоро».';
+  return `<section class="admin-video-editor" data-video-ready="${ready}"><section class="admin-ceremony-video-editor" data-ceremony-ready="${ceremonyReady}" data-ceremony-video-id="${esc(ceremonyVideoId)}"><div class="admin-ceremony-video-heading"><div><span class="admin-design-kicker">ПУБЛИКАЦИЯ ЦЕРЕМОНИИ</span><h3>Видео церемонии FLARE 2026</h3><p>Добавь ссылку на YouTube — плеер появится на главной вместо этого блока. Пустое поле удаляет ссылку.</p></div><span class="admin-ceremony-video-badge">YouTube</span></div><label class="admin-video-field" for="admin-ceremony-video-url"><span>Ссылка на видео</span><input type="url" id="admin-ceremony-video-url" value="${esc(youtubeVideoUrl(ceremonyVideoId))}" placeholder="https://youtu.be/…" autocomplete="off" ${ceremonyReady?'':'disabled'}></label><div class="admin-ceremony-video-submit"><span id="admin-ceremony-video-feedback" role="status" aria-live="polite">${esc(ceremonyMessage)}</span><button type="button" class="button admin-ceremony-video-save" id="admin-ceremony-video-save" disabled>Сохранить ссылку</button></div><p class="admin-ceremony-video-hint">Подойдут ссылки YouTube, youtu.be, Shorts и встроенные ссылки. Чтобы убрать опубликованное видео, очисти поле и сохрани.</p></section><div class="admin-workspace-heading"><div><h3>Видео номинантов</h3><p>Названия и ссылки сохраняются на сайте для всех участников.</p></div><span class="admin-workspace-count">${videos.length} видео</span></div>${ready?'':'<div class="admin-media-error" role="alert">Не удалось загрузить актуальные ссылки. Редактирование приостановлено, чтобы не затереть данные.<button type="button" data-video-reload>Повторить загрузку</button></div>'}<div class="admin-media-tools"><input type="search" id="admin-video-search" placeholder="Найти видео…" aria-label="Поиск видео"><select id="admin-video-category" aria-label="Номинация видео"><option value="all">Все номинации</option>${groups.map(n=>`<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}</select></div><p id="admin-video-empty" class="admin-design-empty" hidden>Видео не найдены.</p><div class="admin-video-list">${videos.map(({nomination,item})=>`<details class="admin-video-row" data-video-row="${esc(item.id)}" data-video-category="${esc(nomination.id)}" data-video-search="${esc(`${item.name} ${nomination.title}`.toLowerCase())}" data-saved-name="${esc(item.name)}" data-saved-url="${esc(item.url||'')}"><summary><span class="admin-video-identity"><span>${esc(nomination.title)}</span><strong>${esc(item.name)}</strong></span><span class="admin-video-status">${item.url?'Ссылка добавлена':'Без ссылки'}</span></summary><div class="admin-video-fields"><label class="admin-video-field"><span>Название</span><input type="text" maxlength="120" required data-video-name="${esc(item.id)}" value="${esc(item.name)}" ${ready?'':'disabled'}></label><label class="admin-video-field"><span>Ссылка на видео</span><input type="url" data-video-url="${esc(item.id)}" value="${esc(item.url||'')}" placeholder="https://youtu.be/…" ${ready?'':'disabled'}></label><div class="admin-video-submit"><span data-video-feedback role="status"></span><button type="button" class="button admin-video-save" data-video-save="${esc(item.id)}" disabled>Сохранить</button></div></div></details>`).join('')}</div></section>`;
 }
-function renderDesignPanel(videoReady=true){
+function renderDesignPanel(videoReady=true,ceremonySettings=null){
   syncPhotoSlotLabels();
   const cards=photoSlots.map(slot=>{
     const avatar=slot.groupKey==='avatars';
@@ -333,7 +371,7 @@ function renderDesignPanel(videoReady=true){
     const cropEditor=avatar?`<section class="admin-avatar-editor" data-avatar-editor role="dialog" aria-modal="true" aria-label="Кадрирование аватара" tabindex="-1" hidden><h4>${esc(slot.label)} · кадр аватарки</h4><p>Перетащи фото в круге. Точная круглая обрезка сохранится и в карточке номинанта.</p><canvas class="admin-avatar-crop-canvas" data-avatar-canvas width="512" height="512" aria-label="Круглый предпросмотр кадра аватарки"></canvas><div class="admin-avatar-crop-controls"><label>Размер <output data-avatar-zoom-value>100%</output><input type="range" min="100" max="300" step="1" value="100" data-avatar-zoom aria-label="Размер кадра"></label><label>По горизонтали<input type="range" min="-100" max="100" step="1" value="0" data-avatar-pan-x aria-label="Положение по горизонтали"></label><label>По вертикали<input type="range" min="-100" max="100" step="1" value="0" data-avatar-pan-y aria-label="Положение по вертикали"></label></div><div class="admin-avatar-crop-actions"><button type="button" class="button admin-avatar-crop-save" data-avatar-crop-save>Применить кадр</button><button type="button" class="button-quiet admin-avatar-crop-cancel" data-avatar-crop-cancel>Отмена</button></div></section>`:'';
     return `<article class="admin-design-card" data-design-key="${esc(slot.key)}" data-design-category="${slot.groupKey}" data-design-search="${esc(`${slot.label} ${slot.path}`.toLowerCase())}">${preview}<div class="admin-design-info"><h4>${esc(slot.label)}</h4><span class="admin-design-local-badge" data-local-photo-badge hidden>Локальная замена</span><details class="admin-asset-file"><summary>Файл</summary><code>${esc(slot.path)}</code></details></div><div class="admin-design-actions"><label class="admin-design-upload">Заменить<input type="file" accept="image/*" data-design-upload="${esc(slot.key)}" aria-label="Заменить фото: ${esc(slot.label)}"></label>${avatar?`<button type="button" class="admin-design-crop" data-design-crop>Настроить кадр</button>`:''}<details class="admin-asset-more"><summary>Ещё</summary><div><button type="button" class="admin-design-download" data-design-download="${esc(slot.key)}">Скачать</button><button type="button" class="admin-design-reset" data-design-reset="${esc(slot.key)}" ${photoOverrides[slot.key]?'':'disabled'}>Сбросить</button></div></details></div>${cropEditor}</article>`;
   }).join('');
-  return `<section class="admin-tab-panel admin-design-panel" id="admin-panel-design" role="tabpanel" aria-labelledby="admin-tab-design" hidden><header class="admin-design-top"><div><span class="admin-design-kicker">ОФОРМЛЕНИЕ</span><h2>Медиатека</h2><p>Фотографии, видеоссылки и публикация.</p></div><span id="admin-design-pending-count" class="admin-workspace-count">Без локальных замен</span></header><nav class="admin-design-modes" role="tablist" aria-label="Разделы медиатеки"><button type="button" id="design-tab-photos" role="tab" aria-selected="true" aria-controls="admin-design-photos" data-design-mode="photos">Фотографии</button><button type="button" id="design-tab-videos" role="tab" aria-selected="false" tabindex="-1" aria-controls="admin-design-videos" data-design-mode="videos">Видео</button><button type="button" id="design-tab-publish" role="tab" aria-selected="false" tabindex="-1" aria-controls="admin-design-publish" data-design-mode="publish">Публикация</button></nav><section id="admin-design-photos" data-design-workspace="photos" role="tabpanel" aria-labelledby="design-tab-photos"><div class="admin-workspace-heading"><div><h3>Фотографии</h3><p>Замены сохраняются в этом браузере; публикация — отдельным шагом.</p></div><span class="admin-workspace-count">${photoSlots.length} файлов</span></div><div class="admin-design-toolbar"><div class="admin-design-filters" role="group" aria-label="Фильтр фотографий"><button type="button" class="is-active" data-design-filter="all">Все</button><button type="button" data-design-filter="avatars">Аватары</button><button type="button" data-design-filter="nominees">Картинки</button><button type="button" data-design-filter="videos">Обложки видео</button><button type="button" data-design-filter="changed">Изменённые</button></div><div class="admin-media-tools"><input id="admin-design-search" type="search" placeholder="Имя или название…" aria-label="Найти фотографию"><select id="admin-photo-category" aria-label="Номинация фотографии"><option value="all">Все номинации</option>${nominations.filter(n=>n.nominees.some(item=>item.type!=='person')).map(n=>`<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}</select><button type="button" class="admin-design-clear" id="admin-design-clear" hidden>Сбросить</button></div><span id="admin-design-results" aria-live="polite"></span></div><p class="admin-design-empty" id="admin-design-empty" hidden>Ничего не найдено. Измени запрос или сбрось фильтры.</p><div class="admin-design-grid">${cards}</div><div class="admin-photo-pagination"><button type="button" data-photo-page="-1">Назад</button><span id="admin-photo-page" aria-live="polite"></span><button type="button" data-photo-page="1">Далее</button></div></section><section id="admin-design-videos" data-design-workspace="videos" role="tabpanel" aria-labelledby="design-tab-videos" hidden>${renderVideoOptionsEditor(videoReady)}</section><section id="admin-design-publish" data-design-workspace="publish" role="tabpanel" aria-labelledby="design-tab-publish" hidden><div class="admin-workspace-heading"><div><h3>Публикация фотографий</h3><p>Локальный предпросмотр не меняет фотографии у других участников.</p></div></div><div class="admin-design-sync" id="admin-design-sync-status" role="status" aria-live="polite"><div><strong data-design-sync-title></strong><p data-design-sync-copy></p></div><details data-design-sync-files hidden><summary data-design-sync-summary></summary><ul data-design-sync-list></ul></details></div><ol class="admin-publish-steps"><li><span>1</span><div><strong>Подготовь фотографии</strong><p>Загрузи замену или настрой кадр в разделе «Фотографии».</p></div></li><li><span>2</span><div><strong>Скачай изменения</strong><p>Архив содержит только изменённые изображения с правильными путями.</p></div></li><li><span>3</span><div><strong>Опубликуй файлы</strong><p>Замени файлы из архива в репозитории сайта и дождись публикации.</p></div></li></ol><div class="admin-design-export-actions"><button type="button" class="button admin-design-export" id="export-design-changes" disabled>Скачать изменения</button><button type="button" class="button-quiet admin-design-export" id="export-design-photos">Полный архив фото</button></div><p id="admin-export-feedback" role="status" aria-live="polite"></p><p class="admin-publish-note">Ссылки и названия видео сохраняются сразу в разделе «Видео» и не входят в архив фотографий.</p></section></section>`;
+  return `<section class="admin-tab-panel admin-design-panel" id="admin-panel-design" role="tabpanel" aria-labelledby="admin-tab-design" hidden><header class="admin-design-top"><div><span class="admin-design-kicker">ОФОРМЛЕНИЕ</span><h2>Медиатека</h2><p>Фотографии, видеоссылки и публикация.</p></div><span id="admin-design-pending-count" class="admin-workspace-count">Без локальных замен</span></header><nav class="admin-design-modes" role="tablist" aria-label="Разделы медиатеки"><button type="button" id="design-tab-photos" role="tab" aria-selected="true" aria-controls="admin-design-photos" data-design-mode="photos">Фотографии</button><button type="button" id="design-tab-videos" role="tab" aria-selected="false" tabindex="-1" aria-controls="admin-design-videos" data-design-mode="videos">Видео</button><button type="button" id="design-tab-publish" role="tab" aria-selected="false" tabindex="-1" aria-controls="admin-design-publish" data-design-mode="publish">Публикация</button></nav><section id="admin-design-photos" data-design-workspace="photos" role="tabpanel" aria-labelledby="design-tab-photos"><div class="admin-workspace-heading"><div><h3>Фотографии</h3><p>Замены сохраняются в этом браузере; публикация — отдельным шагом.</p></div><span class="admin-workspace-count">${photoSlots.length} файлов</span></div><div class="admin-design-toolbar"><div class="admin-design-filters" role="group" aria-label="Фильтр фотографий"><button type="button" class="is-active" data-design-filter="all">Все</button><button type="button" data-design-filter="avatars">Аватары</button><button type="button" data-design-filter="nominees">Картинки</button><button type="button" data-design-filter="videos">Обложки видео</button><button type="button" data-design-filter="changed">Изменённые</button></div><div class="admin-media-tools"><input id="admin-design-search" type="search" placeholder="Имя или название…" aria-label="Найти фотографию"><select id="admin-photo-category" aria-label="Номинация фотографии"><option value="all">Все номинации</option>${nominations.filter(n=>n.nominees.some(item=>item.type!=='person')).map(n=>`<option value="${esc(n.id)}">${esc(n.title)}</option>`).join('')}</select><button type="button" class="admin-design-clear" id="admin-design-clear" hidden>Сбросить</button></div><span id="admin-design-results" aria-live="polite"></span></div><p class="admin-design-empty" id="admin-design-empty" hidden>Ничего не найдено. Измени запрос или сбрось фильтры.</p><div class="admin-design-grid">${cards}</div><div class="admin-photo-pagination"><button type="button" data-photo-page="-1">Назад</button><span id="admin-photo-page" aria-live="polite"></span><button type="button" data-photo-page="1">Далее</button></div></section><section id="admin-design-videos" data-design-workspace="videos" role="tabpanel" aria-labelledby="design-tab-videos" hidden>${renderVideoOptionsEditor(videoReady,ceremonySettings)}</section><section id="admin-design-publish" data-design-workspace="publish" role="tabpanel" aria-labelledby="design-tab-publish" hidden><div class="admin-workspace-heading"><div><h3>Публикация фотографий</h3><p>Локальный предпросмотр не меняет фотографии у других участников.</p></div></div><div class="admin-design-sync" id="admin-design-sync-status" role="status" aria-live="polite"><div><strong data-design-sync-title></strong><p data-design-sync-copy></p></div><details data-design-sync-files hidden><summary data-design-sync-summary></summary><ul data-design-sync-list></ul></details></div><ol class="admin-publish-steps"><li><span>1</span><div><strong>Подготовь фотографии</strong><p>Загрузи замену или настрой кадр в разделе «Фотографии».</p></div></li><li><span>2</span><div><strong>Скачай изменения</strong><p>Архив содержит только изменённые изображения с правильными путями.</p></div></li><li><span>3</span><div><strong>Опубликуй файлы</strong><p>Замени файлы из архива в репозитории сайта и дождись публикации.</p></div></li></ol><div class="admin-design-export-actions"><button type="button" class="button admin-design-export" id="export-design-changes" disabled>Скачать изменения</button><button type="button" class="button-quiet admin-design-export" id="export-design-photos">Полный архив фото</button></div><p id="admin-export-feedback" role="status" aria-live="polite"></p><p class="admin-publish-note">Ссылки и названия видео сохраняются сразу в разделе «Видео» и не входят в архив фотографий.</p></section></section>`;
 }
 function applyAdminDesignFilters(){
   const panel=$('#admin-panel-design'),grid=$('.admin-design-grid',panel);if(!grid)return;
@@ -442,7 +480,8 @@ function loadPublicEventPollWinner({force=false}={}){
     const choiceIds=(Array.isArray(result?.choice_ids)?result.choice_ids:[]).filter(id=>ceremonyDates[id]).sort((a,b)=>ceremonyDates[a]-ceremonyDates[b]);
     const closesAt=result?.closes_at?Date.parse(result.closes_at):NaN,targetAt=result?.target_at?Date.parse(result.target_at):NaN;
     publicEventPollWinnerResolved=true;
-    publicEventPollWinner={choiceIds,target:Number.isFinite(targetAt)?new Date(targetAt):choiceIds.length?ceremonyDates[choiceIds[0]]:null,closed:Boolean(result?.closed),closesAt:Number.isFinite(closesAt)?closesAt:null};
+    const ceremonyVideoId=typeof result?.ceremony_video_id==='string'&&/^[-A-Za-z0-9_]{11}$/.test(result.ceremony_video_id)?result.ceremony_video_id:null;
+    publicEventPollWinner={choiceIds,target:Number.isFinite(targetAt)?new Date(targetAt):choiceIds.length?ceremonyDates[choiceIds[0]]:null,closed:Boolean(result?.closed),closesAt:Number.isFinite(closesAt)?closesAt:null,ceremonyVideoId};
     if($('#event-options'))renderEventOptions();
     else updateProgress();
     return publicEventPollWinner;
@@ -450,83 +489,18 @@ function loadPublicEventPollWinner({force=false}={}){
   publicEventPollWinnerRequest=request;
   return request;
 }
-function initCountdown(){
-  const units={days:$('#countdown-days'),hours:$('#countdown-hours'),minutes:$('#countdown-minutes')},unitLabels={days:$('#countdown-days-label'),hours:$('#countdown-hours-label'),minutes:$('#countdown-minutes-label')},status=$('#countdown-status'),label=$('#countdown-title'),values=$('.countdown-values',$('#vote-countdown')),box=$('#vote-countdown');
-  let timer,currentPhase=-1,currentLeaderSignature='',pollLoadStarted=false,pollLoadFailed=false;
-  const pad=n=>String(n).padStart(2,'0'),digitAnimations=new WeakMap();
-  const setDigit=(element,value)=>{
-    const previous=element.dataset.value??element.textContent.trim(),hasRendered=element.dataset.value!==undefined||Boolean(element.querySelector('.countdown-digit-stage'));
-    if(previous===value){element.dataset.value=value;return}
-    element.dataset.value=value;
-    const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    if(reduceMotion||typeof element.animate!=='function'){element.textContent=value;return}
-    let stage=element.querySelector('.countdown-digit-stage');
-    if(!stage){
-      stage=document.createElement('span');stage.className='countdown-digit-stage';
-      [...previous].forEach(digit=>{const slot=document.createElement('span');slot.className='countdown-digit-slot';slot.dataset.value=digit;slot.textContent=digit;stage.append(slot)});
-      element.replaceChildren(stage);
-    }
-    const previousDigits=[...previous],nextDigits=[...value];
-    nextDigits.forEach((digit,index)=>{
-      let slot=stage.children[index];
-      if(!slot){slot=document.createElement('span');slot.className='countdown-digit-slot';stage.append(slot)}
-      if(!hasRendered){slot.dataset.value=digit;slot.textContent=digit;return}
-      if(previousDigits[index]===digit){slot.dataset.value=digit;return}
-      const token=Number(slot.dataset.animationToken||0)+1;slot.dataset.animationToken=String(token);slot.dataset.value=digit;
-      digitAnimations.get(slot)?.forEach(animation=>animation.cancel());
-      digitAnimations.delete(slot);
-      const stack=document.createElement('span'),outgoing=document.createElement('span'),incoming=document.createElement('span');
-      stack.className='countdown-digit-stack';
-      outgoing.className='countdown-digit-roll countdown-digit-outgoing';outgoing.textContent=previousDigits[index]??digit;
-      incoming.className='countdown-digit-roll countdown-digit-incoming';incoming.textContent=digit;
-      stack.append(outgoing,incoming);slot.replaceChildren(stack);
-      const easing='cubic-bezier(.2,.72,.25,1)';
-      const outgoingAnimation=outgoing.animate([{transform:'translate3d(0,0,0)',opacity:1},{transform:'translate3d(0,-105%,0)',opacity:0}],{duration:390,easing,fill:'both'});
-      const incomingAnimation=incoming.animate([{transform:'translate3d(0,105%,0)',opacity:0},{transform:'translate3d(0,0,0)',opacity:1}],{duration:460,easing,fill:'both'});
-      digitAnimations.set(slot,[outgoingAnimation,incomingAnimation]);
-      incomingAnimation.finished.then(()=>{if(slot.dataset.animationToken===String(token)){digitAnimations.delete(slot);outgoingAnimation.cancel();incomingAnimation.cancel();slot.textContent=digit}}).catch(()=>{if(slot.dataset.animationToken===String(token)){digitAnimations.delete(slot);slot.textContent=digit}});
-    });
-  };
-  const showPollRetry=()=>{
-    status.replaceChildren(document.createTextNode('Не удалось получить дату премии. '));
-    const retry=document.createElement('button');retry.type='button';retry.className='text-button';retry.textContent='Повторить';
-    retry.onclick=()=>{pollLoadFailed=false;pollLoadStarted=false;startPollLoad()};status.append(retry);
-  };
-  const startPollLoad=()=>{
-    if(pollLoadStarted)return;
-    pollLoadStarted=true;status.textContent='Получаем дату премии…';
-    loadPublicEventPollWinner({force:true}).then(()=>{pollLoadStarted=false;pollLoadFailed=false;currentPhase=-1;currentLeaderSignature='';tick()}).catch(()=>{pollLoadStarted=false;pollLoadFailed=true;showPollRetry()});
-  };
-  const tick=()=>{
-    if(!publicEventPollWinnerResolved){
-      values.hidden=true;label.textContent='ДО НАЧАЛА ПРЕМИИ';box.classList.add('is-finished');box.setAttribute('aria-label','Получаем дату премии');
-      if(!pollLoadFailed)startPollLoad();
-      return;
-    }
-    const poll=publicEventPollWinner;
-    if(!poll?.target){
-      values.hidden=true;label.textContent='ДАТА ПРЕМИИ НЕ ОПРЕДЕЛЕНА';status.textContent=poll?.closed?'Дата церемонии будет объявлена отдельно.':'Дата церемонии загружается.';box.classList.add('is-finished');box.setAttribute('aria-label','Дата премии не определена');return;
-    }
-    const now=Date.now(),phaseIndex=now<poll.target.getTime()?0:1,remaining=Math.max(0,poll.target.getTime()-now),total=Math.floor(remaining/1000);
-    values.hidden=false;box.classList.remove('is-finished');
-    const signature=`${poll.choiceIds.join(',')}|${poll.closed?'closed':'open'}|${poll.target.toISOString()}`;
-    if(currentPhase!==phaseIndex||currentLeaderSignature!==signature){
-      currentPhase=phaseIndex;currentLeaderSignature=signature;
-      const winningDates=poll.choiceIds.map(id=>eventCeremonyLabels[id]),selectedDate=eventCeremonyLabels[poll.choiceIds[0]],officialDate=formatCeremonyCountdownLabel(poll.target);
-      label.textContent=phaseIndex===0?'ДО НАЧАЛА ПРЕМИИ':'ПРЕМИЯ УЖЕ НАЧАЛАСЬ';
-      if(poll.closed){
-        status.textContent=officialDate||'Дата премии уточняется';
-      }else if(poll.choiceIds.length>1){
-        status.textContent=`Сейчас ничья в опросе (${winningDates.join(' и ')}); ${phaseIndex===0?'отсчёт до':'ближайшая дата —'} ${selectedDate}`;
-      }else{
-        status.textContent=`Пока лидирует дата по опросу: ${selectedDate}`;
-      }
-      box.setAttribute('aria-label',label.textContent.toLowerCase());
-    }
-    const dayCount=Math.floor(total/86400),hourCount=Math.floor(total%86400/3600),minuteCount=Math.floor(total%3600/60);setDigit(units.days,pad(dayCount));setDigit(units.hours,pad(hourCount));setDigit(units.minutes,pad(minuteCount));if(unitLabels.days)unitLabels.days.textContent=countForm(dayCount,'день','дня','дней');if(unitLabels.hours)unitLabels.hours.textContent=countForm(hourCount,'час','часа','часов');if(unitLabels.minutes)unitLabels.minutes.textContent=countForm(minuteCount,'минута','минуты','минут');
-  };
-  startPollLoad();tick();timer=setInterval(tick,1000);
-  setInterval(()=>{if(!isEventPollClosed())loadPublicEventPollWinner({force:true}).then(()=>{currentPhase=-1;currentLeaderSignature='';tick()}).catch(error=>console.info('Не удалось обновить лидирующую дату опроса:',error.message))},60000);
+function renderCeremonyVideo(videoId){
+  const block=$('#ceremony-video'),placeholder=$('#ceremony-video-status'),player=$('#ceremony-video-player');if(!block||!placeholder||!player)return;
+  const safeId=typeof videoId==='string'&&/^[-A-Za-z0-9_]{11}$/.test(videoId)?videoId:'';
+  player.replaceChildren();
+  if(!safeId){player.hidden=true;placeholder.hidden=false;block.dataset.state='soon';return}
+  const frame=document.createElement('iframe');frame.src=`https://www.youtube-nocookie.com/embed/${safeId}`;frame.title='Видео церемонии FLARE 2026';frame.loading='lazy';frame.referrerPolicy='strict-origin-when-cross-origin';frame.allow='accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
+  player.append(frame);player.hidden=false;placeholder.hidden=true;block.dataset.state='video';
+}
+function initCeremonyVideo(){
+  if(!$('#ceremony-video'))return Promise.resolve(null);
+  renderCeremonyVideo(null);
+  return loadPublicEventPollWinner({force:true}).then(poll=>{renderCeremonyVideo(poll?.ceremonyVideoId);return poll}).catch(error=>{renderCeremonyVideo(null);console.info('Не удалось загрузить видео церемонии:',error.message);return null});
 }
 function pushNominationHistory(screen,nominationId=null){
   const current=history.state?.flareNomination,depth=current?Math.max(1,Number(current.depth)||1)+1:1;
@@ -844,7 +818,7 @@ async function showAdmin(){
   openModal(`${adminHeaderMarkup()}<div class="admin-wrap" aria-live="polite"><div class="admin-loading" role="status"><span class="admin-loading-spinner" aria-hidden="true"></span><strong>Открываю панель организатора…</strong><span>Загружаю данные голосования</span></div></div>`,'admin-modal');
   bindAdminTabs();
   try{
-    const [result,videoReady,socials]=await Promise.all([rpc('admin_summary',{p_token:state.session.token}),loadVideoCatalog(),rpc('admin_get_member_socials',{p_token:state.session.token})]);
+    const [result,videoReady,socials,ceremonySettings]=await Promise.all([rpc('admin_summary',{p_token:state.session.token}),loadVideoCatalog(),rpc('admin_get_member_socials',{p_token:state.session.token}),rpc('get_event_poll_winner').catch(error=>{console.info('Настройки видео церемонии не загрузились:',error.message);return null})]);
     if(requestId!==adminRequestCounter||!$('.admin-modal'))return;
     adminSocialRows=Array.isArray(socials)?socials:[];
     const prefs=result.event_preferences||[];
@@ -869,7 +843,7 @@ async function showAdmin(){
     let accountsClosed=Boolean(result.accounts_closed),testerExists=Boolean(result.test_ballot?.exists);
     const accessControlReady=typeof result.accounts_closed==='boolean';
     const accessPanel=`<section class="admin-tab-panel admin-access-panel" id="admin-panel-access" role="tabpanel" aria-labelledby="admin-tab-access" hidden><article class="admin-access-card"><div><span class="admin-access-kicker">КОНТРОЛЬ ДОСТУПА</span><h3>Вход и регистрация</h3><p>В закрытом режиме войти смогут только <strong>FLARE_TESTER</strong> и <strong>Maronnix</strong>. Обычные уже открытые сессии тоже потеряют доступ к голосованию и аккаунтным действиям.</p></div><div class="admin-access-actions"><strong id="admin-access-status" class="admin-access-status ${accountsClosed?'is-closed':'is-open'}">${accountsClosed?'ЗАКРЫТ':'ОТКРЫТ'}</strong><button type="button" class="button" id="admin-access-toggle" ${accessControlReady?'':'disabled'}>${accountsClosed?'Открыть вход':'Закрыть вход'}</button></div></article>${accessControlReady?'':'<p class="admin-access-note">Сначала выполни актуальный <code>supabase/schema.sql</code> в Supabase SQL Editor.</p>'}<p class="admin-access-note">Голоса FLARE_TESTER хранятся отдельно и не попадают в результаты премии или опрос даты.</p><article class="admin-test-account-card"><div><span class="admin-access-kicker">ТЕСТОВАЯ УЧЁТКА</span><h3>Данные для тестировщика</h3><p>Создай случайные данные и передай их тестировщику. Почта на <code>example.invalid</code> фиктивная, письма на неё не отправляются. Новая генерация сбросит предыдущий PIN и тестовые голоса.</p></div><div class="admin-test-account-actions"><button type="button" class="button" id="admin-test-credentials-generate" ${accessControlReady?'':'disabled'}>Сгенерировать данные</button><button type="button" class="button-quiet admin-test-account-delete" id="admin-test-account-delete" ${accessControlReady&&testerExists?'':'disabled'}>Удалить аккаунт</button></div><div class="admin-test-credentials" id="admin-test-credentials" hidden><label><span>Почта</span><div><input id="admin-test-email" readonly><button type="button" class="button-quiet" data-copy-test="email">Копировать</button></div></label><label><span>PIN</span><div><input id="admin-test-pin" readonly><button type="button" class="button-quiet" data-copy-test="pin">Копировать</button></div></label><p>Сохрани данные до закрытия панели: PIN хранится только в виде хеша и повторно не показывается.</p></div></article><article class="admin-test-ballot-card"><div class="admin-test-ballot-heading"><div><span class="admin-access-kicker">ПРОВЕРКА БЮЛЛЕТЕНЯ</span><h3>Голоса тестировщика</h3><p>Выборы тестового аккаунта не учитываются в официальной статистике.</p></div><button type="button" class="button-quiet" id="admin-test-ballot-refresh">Обновить</button></div><div id="admin-test-ballot-content" aria-live="polite">${renderTestBallotContent(result.test_ballot)}</div></article></section>`;
-    const designPanel=renderDesignPanel(videoReady);
+    const designPanel=renderDesignPanel(videoReady,ceremonySettings);
     const adminWrap=$('.admin-wrap',$('.admin-modal'));
     if(requestId!==adminRequestCounter||!adminWrap)return;
     adminWrap.innerHTML=`<section class="admin-tab-panel admin-ballot-results" id="admin-panel-voting" role="tabpanel" aria-labelledby="admin-tab-voting"><details class="admin-date-poll"><summary><strong>Опрос даты церемонии</strong><span>${countLabel(total,'ответ','ответа','ответов')}</span></summary><div class="admin-poll-results">${pollRows}</div></details><div id="admin-results-explorer"></div></section><section class="admin-tab-panel admin-charts-panel" id="admin-panel-charts" role="tabpanel" aria-labelledby="admin-tab-charts" hidden><div id="admin-charts-explorer"></div></section>${statisticsPanel}${designPanel}${renderAdminSocialPanel()}${accessPanel}`;
@@ -937,7 +911,7 @@ async function initializeSite(){
   };
   await loadPhotoOverrides();
   $$('.intro-link[data-category]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();history.replaceState(null,'',link.getAttribute('href'));scrollToCategoryButtons()}));
-  $$('.category-card').forEach(b=>b.onclick=()=>{b.blur();if(!state.session){state.pendingCategory=b.dataset.category;renderAuth();return}state.category=b.dataset.category;state.nominationListScrollTop=0;renderNominations()});$('#winner-prev').onclick=()=>moveCarousel(-1);$('#winner-next').onclick=()=>moveCarousel(1);$$('.winner-year-button').forEach(button=>button.addEventListener('click',()=>renderWinners(Number(button.dataset.winnerYear))));renderFaq();renderWinners();loadPublicWinners2026();initWinnerSwipe();renderEventOptions();updateAccount();initCountdown();initFloatingHeader();window.addEventListener('resize',updateCarousel);if(state.session)loadVideoCatalog();
+  $$('.category-card').forEach(b=>b.onclick=()=>{b.blur();if(!state.session){state.pendingCategory=b.dataset.category;renderAuth();return}state.category=b.dataset.category;state.nominationListScrollTop=0;renderNominations()});$('#winner-prev').onclick=()=>moveCarousel(-1);$('#winner-next').onclick=()=>moveCarousel(1);$$('.winner-year-button').forEach(button=>button.addEventListener('click',()=>renderWinners(Number(button.dataset.winnerYear))));renderFaq();renderWinners();loadPublicWinners2026();initWinnerSwipe();renderEventOptions();updateAccount();initCeremonyVideo();initFloatingHeader();window.addEventListener('resize',updateCarousel);if(state.session)loadVideoCatalog();
   document.addEventListener('keydown',e=>{if(e.altKey&&e.shiftKey&&e.key.toLowerCase()==='a'&&state.session?.nickname.toLowerCase()==='maronnix')showAdmin()});
   syncNominationHistory();
 }

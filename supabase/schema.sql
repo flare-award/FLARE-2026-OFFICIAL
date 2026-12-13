@@ -110,10 +110,14 @@ create table if not exists public.flare_ceremony_settings (
   poll_closed_at timestamptz,
   selected_choice_id text check(selected_choice_id in ('dec-4','dec-5','dec-6')),
   ceremony_at timestamptz,
+  ceremony_video_id text check(ceremony_video_id is null or ceremony_video_id ~ '^[A-Za-z0-9_-]{11}$'),
   poll_results jsonb not null default '{}'::jsonb,
   updated_at timestamptz not null default now(),
   check((selected_choice_id is null)=(ceremony_at is null))
 );
+ALTER TABLE public.flare_ceremony_settings
+  ADD COLUMN IF NOT EXISTS ceremony_video_id text
+  CHECK (ceremony_video_id IS NULL OR ceremony_video_id ~ '^[A-Za-z0-9_-]{11}$');
 INSERT INTO public.flare_ceremony_settings(singleton) VALUES(true) ON CONFLICT(singleton) DO NOTHING;
 
 REVOKE ALL ON public.flare_members, public.flare_authorized_emails, public.flare_accounts, public.flare_sessions, public.flare_login_attempts, public.flare_nominations, public.flare_options, public.flare_votes, public.flare_event_choices, public.flare_test_votes, public.flare_test_event_choices, public.flare_account_preferences, public.flare_access_settings, public.flare_ceremony_settings FROM anon, authenticated;
@@ -413,9 +417,10 @@ declare
   v_closed boolean;
   v_closes_at timestamptz;
   v_target_at timestamptz;
+  v_video_id text;
 begin
-  select selected_choice_id,ceremony_at
-    into v_selected_choice,v_target_at
+  select selected_choice_id,ceremony_at,ceremony_video_id
+    into v_selected_choice,v_target_at,v_video_id
     from public.flare_ceremony_settings where singleton;
   if v_selected_choice is not null then
     v_choice_ids:=jsonb_build_array(v_selected_choice);
@@ -440,7 +445,8 @@ begin
     'closed',v_closed,
     'choice_ids',v_choice_ids,
     'closes_at',v_closes_at,
-    'target_at',v_target_at
+    'target_at',v_target_at,
+    'ceremony_video_id',v_video_id
   );
 end $$;
 
@@ -588,6 +594,19 @@ begin
   return jsonb_build_object('id',v_saved.id,'nomination_id',v_saved.nomination_id,'name',v_saved.name,'video_url',v_saved.video_url);
 end $$;
 
+create or replace function public.admin_update_ceremony_video(p_token text,p_video_id text) returns jsonb language plpgsql security definer set search_path=public,extensions,pg_temp as $$
+declare
+  v_account uuid:=flare_session_account(p_token);
+  v_video_id text:=nullif(trim(coalesce(p_video_id,'')),'');
+  v_saved_video_id text;
+begin
+  if not exists(select 1 from flare_accounts where id=v_account and nickname='Maronnix') then raise exception 'Нет доступа к панели организатора.'; end if;
+  if v_video_id is not null and v_video_id !~ '^[A-Za-z0-9_-]{11}$' then raise exception 'Укажи корректную ссылку на видео YouTube.'; end if;
+  update public.flare_ceremony_settings set ceremony_video_id=v_video_id,updated_at=now()
+    where singleton returning ceremony_video_id into v_saved_video_id;
+  return jsonb_build_object('ceremony_video_id',v_saved_video_id);
+end $$;
+
 revoke all on function public.flare_closed() from public,anon,authenticated;
 revoke all on function public.flare_event_poll_closes_at() from public,anon,authenticated;
 revoke all on function public.flare_event_poll_closed() from public,anon,authenticated;
@@ -613,6 +632,7 @@ revoke all on function public.get_clip_options() from public,authenticated;
 revoke all on function public.admin_update_clip_option(text,text,text,text) from public,authenticated;
 revoke all on function public.get_video_options() from public,authenticated;
 revoke all on function public.admin_update_video_option(text,text,text,text) from public,authenticated;
+revoke all on function public.admin_update_ceremony_video(text,text) from public,authenticated;
 grant execute on function public.flare_access(text,text) to anon;
 grant execute on function public.flare_logout(text) to anon;
 
@@ -631,6 +651,7 @@ grant execute on function public.get_clip_options() to anon;
 grant execute on function public.admin_update_clip_option(text,text,text,text) to anon;
 grant execute on function public.get_video_options() to anon;
 grant execute on function public.admin_update_video_option(text,text,text,text) to anon;
+grant execute on function public.admin_update_ceremony_video(text,text) to anon;
 
 INSERT INTO public.flare_nominations (id,title,category,display_type,allow_self) VALUES
 ('flare-king','FLARE KING','основная','Участник',false),

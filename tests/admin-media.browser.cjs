@@ -11,13 +11,15 @@ async function admin(fail=false){await page.evaluate(async fail=>{
   if(name==='get_video_options'){if(failCatalog)throw Error('Тестовая ошибка загрузки');return nominations.flatMap(n=>n.nominees.filter(i=>i.type==='video').map(i=>({id:i.id,name:i.name,video_url:`https://example.test/${i.id}`})))}
   if(name==='admin_summary')return {votes:[{nomination_title:nominations[0].title,option_name:nominations[0].nominees[0].name,nickname:'Rezo1n'}],event_preferences:[{choice_label:`${eventChoices[0][1]} · ${eventChoices[0][2]}`,nickname:'Maronnix'}],statistics:{registered_nicknames:['Maronnix'],voted_nicknames:['Maronnix'],not_voted_nicknames:[],partially_voted_nicknames:[],registered_count:1,voted_count:1,total_votes:1},accounts_closed:false,test_ballot:{exists:false}};
   if(name==='admin_get_member_socials')return [];
+  if(name==='get_event_poll_winner')return {closed:true,choice_ids:['dec-5'],closes_at:null,target_at:'2026-12-11T20:00:00+03:00',ceremony_video_id:null};
+  if(name==='admin_update_ceremony_video')return {ceremony_video_id:args.p_video_id};
   if(name==='admin_update_video_option'){if(failSave)throw Error('Тестовая ошибка сохранения');return {id:args.p_option_id,name:args.p_name,video_url:args.p_video_url}}
   throw Error('Unexpected RPC '+name);
  };await showAdmin();
  },fail);await page.waitForSelector('#admin-panel-voting')}
 await admin();
 const idsBefore=await page.evaluate(()=>nominations.flatMap(n=>n.nominees.map(i=>i.id)));
-assert.equal(await page.$$eval('[data-admin-tab]',es=>es.length),5);
+assert.equal(await page.$$eval('[data-admin-tab]',es=>es.length),6);
 assert.equal(await page.$('#admin-tab-poll'),null);assert.equal(await page.$('#admin-panel-poll'),null);
 assert.equal(await page.$$eval('#admin-panel-voting .admin-rank-row',es=>es.length),1);
 await page.click('.admin-date-poll>summary');assert((await page.$eval('.admin-date-poll',e=>e.textContent)).includes('Maronnix'));
