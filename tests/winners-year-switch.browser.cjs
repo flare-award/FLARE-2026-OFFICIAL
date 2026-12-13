@@ -43,7 +43,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.equal(initial.hasDeadlineBanner,false);
 
   await page.click('[data-winner-year="2024"]');
-  await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===9);
+  await page.waitForFunction(()=>document.querySelectorAll('#winner-track .winner-card').length===10);
   const winners2024=await page.evaluate(()=>({
    year:state.winnerYear,
    pressed2024:document.querySelector('[data-winner-year="2024"]').getAttribute('aria-pressed'),
@@ -61,13 +61,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.deepEqual(winners2024.cards,[
    ['FLARE KING','Maronnix'],
    ['ИГРА ГОДА','Fortnite'],
-   ['MULTIGAMING ГОДА','Maronnix'],
    ['ЛУЧШИЙ CS-УЧАСТНИК','Akirakume'],
    ['ЛУЧШИЙ FORTNITE-УЧАСТНИК','Dony_zq'],
-   ['КИДАЛОВО ГОДА','Nodben'],
-   ['КОНФЛИКТ ГОДА','Flourin'],
+   ['ЛУЧШИЙ PSO-УЧАСТНИК','Otmorozik'],
+   ['MULTIGAMING ГОДА','Maronnix'],
    ['ЧЕЛОВЕК-МЕМ ГОДА','Qusti'],
-   ['ПРОРЫВ ГОДА','Eozik']
+   ['КОНФЛИКТ ГОДА','Flourin'],
+   ['ПРОРЫВ ГОДА','Eozik'],
+   ['КИДАЛОВО ГОДА','Nodben']
   ]);
 
   await page.click('[data-winner-year="2025"]');
@@ -89,6 +90,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert(layout.selectorLeft>=layout.wrapLeft-1&&layout.selectorRight<=layout.wrapRight+1);
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: closed ballot state without a banner, accessible year buttons, all nine 2024 winners, and return to 2025.');
+  console.log('PASS: closed ballot state without a banner, accessible year buttons, all ten 2024 winners, and return to 2025.');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exit(1)});

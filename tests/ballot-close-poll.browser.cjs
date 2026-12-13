@@ -5,7 +5,7 @@ const app=fs.readFileSync('app.js','utf8'),data=fs.readFileSync('data.js','utf8'
 assert.match(index,/id="ceremony-video-status"[^>]*>[\s\S]*?<strong>Видео выйдет скоро<\/strong>/);
 assert.doesNotMatch(index,/countdown-(?:days|hours|minutes)/);
 assert.match(index,/app\.js\?v=145/);
-assert.match(index,/data\.js\?v=52/);
+assert.match(index,/data\.js\?v=53/);
 assert.match(data,/пятницу, 11 декабря 2026 года, в 20:00 по московскому времени/);
 assert.match(index,/ОПРОС<\/div><h2>Когда тебе удобнее<br>посетить <em>премию\?<\/em><\/h2><p>Помоги выбрать день для главного вечера сообщества\.<\/p>/);
 assert.match(app,/formatCeremonyLabel\(publicEventPollWinner\?\.target\)/);
