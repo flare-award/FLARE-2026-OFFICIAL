@@ -1,0 +1,21 @@
+const categories = [
+['FLEY KING','♛','Главный герой этого сезона. Скромность можно оставить за дверью.','person',['Akirakume','Qusti','Dony_zq','Izumrudik','НН Maronnix','Rezo1n','Cloury','Balabol']],
+['ИГРА ГОДА','⌘','Игры, в которые мы возвращались. Или хотя бы очень хотели.','visual',['Gartic Phone','Gartic.io',"Garry’s Mod",'Dub Together','Grand Theft Auto V','PEAK']],
+['ЗАДРОТЕР ГОДА','▦','Когда «ещё одна катка» превращается в образ жизни.','person',['Maronnix','Thesameone','Марон','Maronn Studios','Awal','Nodben','Akirakume','Rezo1n']],
+['CS2-УЧАСТНИК ГОДА','⌖','Тактика, стрельба и обязательный вопрос: «куда ты смотришь?»','person',['Maronnix Prime','Akirakume','Izumrudik','Qusti','Eozik','Rezo1n','Liwersi',"Брат Flourin’a",'Balabol']],
+['ФУТБОЛИСТ ГОДА','⚽','Легенды поля. Счёт на табло не всегда это подтверждает.','person',['Dony_zq','Nodben','Otmorozik','Negativchik','Rezo1n','Akirakume','Maronnix','Qusti']],
+['КОНФЛИКТ ГОДА','⚔','Противостояния, за которыми следил весь сервер.','text',['Flourin vs Izumrudik','Flourin vs Eozik, Qusti','Flourin vs Cloury','Flourin vs Fines Stark, Denis_185','Eozik vs Liwersi']],
+['МЕМ ГОДА','☺','То, что смешно даже после сотого повторения. Наверное.','text',['Вот такие дела собачка','123','67','У меня печку спиздили','Теодор Пидерсон','Я тебя могну']],
+['ПРОЕКТ ГОДА','✳','Большие идеи и ещё большие амбиции.','visual',['Турнир 2v2 NJDC-2026','FLARE 2026','THE FLASH: REBORN','Minecraft Сервер','CYBERSHOKE Матчи','Awal']],
+['ЗВЕЗДА ГОДА','✦','Вышли из тени и случайно ослепили весь сервер.','person',['Otmorozik','Awal','Negativchik','Balabol','Hasan','Stay']],
+['НОДБЕН ГОДА','◉','Один человек. Множество состояний. Бесконечная аура.','person',['Nodben ДРО/Аура','Нурбакет','Noden','Nodben без инета','Nodben пинг','Nodben Майлз Моралес','Nodben вебка','Nodben "адам казер"']],
+['НЕДЕВСТВЕННИК ГОДА','♡','За достижения, о которых сервер будет говорить ещё долго.','person',['Dony_zq']],
+['ПАРА ГОДА','♥','Вместе они сильнее. Или просто чаще в одном войсе.','text',['Dony_zq и Лера','Qusti и Даша','Dony_zq и Nodben','Flourin и Правая рука','Eozik и Соня','Maronnix и Sweetie Fox','Izumrudik и JoJo']],
+['ЗАВОЗ ГОДА','↗','Моменты, которые никто не заказывал, но получили все.','visual',["Flourin киданул Awal’a","Выступление Izumrudik’a на ПОЗОР ГОДА",'РП от Nodben в ДРО','Awal всех кинул','Flourin поставил Лёху на аву']],
+['ОЗВУЧКЕР ГОДА','♫','Голос, который невозможно развидеть. Да, именно так.','person',['Izumrudik','Akirakume','Flourin','Dony_zq','Eozik','Maronnix','Qusti','Nodben']],
+['АФК ГОДА','◷','Они здесь. Просто не сейчас.','person',['Hasan','Balabol','Negativchik','Cloury','Stay','Qusti','Flourin']],
+['МОДЕРАТОР ГОДА','✣','Великая сила. Великая кнопка «мут».','person',['Eozik','Qusti','Akirakume','Dony_zq','Flourin']],
+['СТРИМЕР ГОДА','▶','Эфиры, которые стоили хотя бы одного открытого таба.','visual',['5opka','Akirakume','Dangerlyoha','Deepins','Buster','Zloyn','IShowSpeed','StRoGo','Gaidylian','Sasavot']],
+['СКРИНШОТ ГОДА','▣','Одна картинка стоит тысячи сообщений в чате.','visual',["Взорвали дом Awal’a",'История повторяется','Прошли миссию в GTA V','Играем в PEAK','Обычное лобби Meccha Chameleon']],
+['DJ ГОДА','♪','Люди и боты, отвечающие за саундтрек наших каток.','person',['VKMusic Bot','Awal','SoundCloud Bot','YouTubeMusic Bot','Qusti','Nodben','Akirakume']]
+].map((c,i)=>({id:i+1,title:c[0],icon:c[1],description:c[2],type:c[3],nominees:c[4].sort((a,b)=>a.localeCompare(b,'ru',{sensitivity:'base',numeric:true}))}));
