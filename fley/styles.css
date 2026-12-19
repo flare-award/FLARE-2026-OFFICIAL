@@ -22,3 +22,5 @@ html{scrollbar-color:#383c54 #11131b;scrollbar-width:thin}
 @media(max-width:560px){.nominee-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nominee.person-card .nominee-media{width:min(100%,110px)}.nav{gap:16px}.navlinks{display:none}.account{padding:11px 18px}.hero-content.wrap{width:calc(100% - 40px)}.sponsor-akira span{font-size:.7em}}
 @media(min-width:561px) and (max-width:800px){.navlinks{display:flex;gap:0}.navlinks a{padding:0 8px;font-size:13px}}
 .category .cat-top,.category .cat-bottom{width:100%}
+/* Participant portraits should have no colored frame. */
+.nominee.person-card .nominee-media{border:0}
