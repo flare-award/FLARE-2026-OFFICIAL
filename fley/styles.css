@@ -38,3 +38,6 @@ dialog.dialog[open]{display:flex;flex-direction:column;overflow:hidden}.dialog-h
 @media(max-width:380px){.cat-top{font-size:9px;letter-spacing:.08em;gap:5px}.cat-icon{width:42px;height:42px}.cat-icon img{width:25px;height:25px}.category h3{font-size:16px}.cat-bottom{font-size:10px}}
 @media(max-width:800px){.faq-inner,.poll-inner{grid-template-columns:minmax(0,1fr)}.faq-inner>*,.poll-inner>*{min-width:0}}
 @media(max-width:380px){.faq h2{font-size:clamp(42px,13vw,50px)}}
+/* Center the account label on both axes, independent of font metrics. */
+.account{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 23px;line-height:1;text-align:center}
+@media(max-width:560px){.account{min-height:42px;padding:0 18px}}
