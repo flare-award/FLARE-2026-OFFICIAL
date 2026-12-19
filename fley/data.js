@@ -13,9 +13,8 @@ const categories = [
 ['ПАРА ГОДА','♥','Вместе они сильнее. Или просто чаще в одном войсе.','text',['Dony_zq и Лера','Qusti и Даша','Dony_zq и Nodben','Flourin и Правая рука','Eozik и Соня','Maronnix и Sweetie Fox','Izumrudik и JoJo']],
 ['ЗАВОЗ ГОДА','↗','Моменты, которые никто не заказывал, но получили все.','visual',["Flourin киданул Awal’a","Выступление Izumrudik’a на ПОЗОР ГОДА",'РП от Nodben в ДРО','Awal всех кинул','Flourin поставил Лёху на аву']],
 ['ОЗВУЧКЕР ГОДА','♫','Голос, который невозможно развидеть. Да, именно так.','person',['Izumrudik','Akirakume','Flourin','Dony_zq','Eozik','Maronnix','Qusti','Nodben']],
-['АФК ГОДА','◷','Они здесь. Просто не сейчас.','person',['Hasan','Balabol','Negativchik','Cloury','Stay','Qusti','Flourin']],
 ['МОДЕРАТОР ГОДА','✣','Великая сила. Великая кнопка «мут».','person',['Eozik','Qusti','Akirakume','Dony_zq','Flourin']],
 ['СТРИМЕР ГОДА','▶','Эфиры, которые стоили хотя бы одного открытого таба.','visual',['5opka','Akirakume','Dangerlyoha','Deepins','Buster','Zloyn','IShowSpeed','StRoGo','Gaidylian','Sasavot']],
 ['СКРИНШОТ ГОДА','▣','Одна картинка стоит тысячи сообщений в чате.','visual',["Взорвали дом Awal’a",'История повторяется','Прошли миссию в GTA V','Играем в PEAK','Обычное лобби Meccha Chameleon']],
 ['DJ ГОДА','♪','Люди и боты, отвечающие за саундтрек наших каток.','person',['VKMusic Bot','Awal','SoundCloud Bot','YouTubeMusic Bot','Qusti','Nodben','Akirakume']]
-].map((c,i)=>({id:i+1,title:c[0],icon:c[1],description:c[2],type:c[3],nominees:c[4].sort((a,b)=>a.localeCompare(b,'ru',{sensitivity:'base',numeric:true}))}));
+].map((c,i)=>({id:i<14?i+1:i+2,title:c[0],icon:c[1],description:c[2],type:c[3],nominees:c[4].sort((a,b)=>a.localeCompare(b,'ru',{sensitivity:'base',numeric:true}))}));
