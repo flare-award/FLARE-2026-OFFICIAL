@@ -4,7 +4,7 @@ root = Path(__file__).resolve().parent.parent
 f = root / 'fley'
 def data(path, mime):
     return 'data:' + mime + ';base64,' + base64.b64encode(path.read_bytes()).decode()
-css = (f/'styles.css').read_text().replace('__FONT__', data(root/'assets/brand/RoundoCyr-Regular.woff2','font/woff2').split(',',1)[1]).replace('__HERO__',data(root/'assets/fley-hero.jpg','image/jpeg').split(',',1)[1])
+css = (f/'styles.css').read_text().replace('__AKIRA_FONT__', data(root/'assets/brand/ArchivoBlack-Regular.woff2','font/woff2').split(',',1)[1]).replace('__FONT__', data(root/'assets/brand/RoundoCyr-Regular.woff2','font/woff2').split(',',1)[1]).replace('__HERO__',data(root/'assets/fley-hero.jpg','image/jpeg').split(',',1)[1])
 avatars = {p.stem:data(p,'image/jpeg') for p in (root/'assets/photos/avatars').glob('*.jpg')}
 icons = ['crown','gamepad','layers','crosshair','soccer-ball','crossed-swords','laughing','sparkles','star','fire-flame','heart','user-group','prohibit','microphone-fley',None,'shield-fley','film-01','camera-fley','music-fley']
 icon_data = {str(i+1):data(root/'assets/icons/nominations'/f'{name}.svg','image/svg+xml') for i,name in enumerate(icons) if name}
